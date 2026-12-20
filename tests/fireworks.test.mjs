@@ -13,6 +13,7 @@ import {
 } from '../src/scene/fireworksMath.js';
 import { pickTarget } from '../src/scene/fireworkTarget.js';
 import { RIPPLE } from '../src/interaction/rippleMath.js';
+import { YEAR_LAYOUT } from '../src/config/constants.js';
 
 test('fireworksMath 常量与 clamp', () => {
   assert.deepEqual(P_KIND, { normal: 0, ember: 1, strobe: 2, formation: 3 });
@@ -76,10 +77,11 @@ test('soundDelay 由距离决定并夹在 [min, max]', () => {
 });
 
 test('pickTarget：射线命中雕塑 / 湖面 / 天空', () => {
-  // 正对雕塑平面 z=0
-  const s = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: 0, z: -1 });
+  // 正对雕塑平面 z=0（雕塑中心高度来自 YEAR_LAYOUT）
+  const cy = YEAR_LAYOUT.centerY;
+  const s = pickTarget({ x: 0, y: cy, z: 10 }, { x: 0, y: 0, z: -1 });
   assert.equal(s.kind, 'sculpture');
-  assert.deepEqual(s.point, { x: 0, y: 5, z: 0 });
+  assert.deepEqual(s.point, { x: 0, y: cy, z: 0 });
 
   // 雕塑右侧之外 → 湖面（向下射线）
   const l = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: -1, z: -0.2 });

@@ -40,3 +40,23 @@ test('年份雕塑始终面向相机，且不再显示湖面粒子文字', async
   // 回归：每次点击跨年都先回到旧年份，保证 2026 → 2027
   assert.match(main, /sculpture\.snapTo\(prevYear, layoutPrev\)/);
 });
+
+test('照片背景 + 固定机位回归', async () => {
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /new PhotoBackground\(/);
+  // 照片自带天空 / 雪山 / 湖面：程序化对应部分隐藏
+  assert.match(main, /backdrop\.sky\.visible = false/);
+  assert.match(main, /mountains\.mesh\.visible = false/);
+  assert.match(main, /lake\.reflector\.visible = false/);
+
+  const controls = await readFile(new URL('../src/interaction/pointerControls.js', import.meta.url), 'utf8');
+  assert.match(controls, /this\.yawLimit = 0\.16/);
+  assert.doesNotMatch(controls, /autoRotate/);
+
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /btn-rotate/);
+
+  const bg = await readFile(new URL('../src/scene/background.js', import.meta.url), 'utf8');
+  assert.match(bg, /uScreenAspect > uImageAspect/);
+  assert.match(bg, /texture\.colorSpace = THREE\.SRGBColorSpace/);
+});

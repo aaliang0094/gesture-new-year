@@ -4,29 +4,25 @@ import { THEMES, THEME_ORDER } from '../config/themes.js';
  * 工具栏、主题色块与键盘快捷键
  */
 export class Toolbar {
-  constructor({ onTheme, onRotate, onCross, onWish, onMode, onMusic, initialTheme }) {
+  constructor({ onTheme, onCross, onWish, onMode, onMusic, initialTheme }) {
     this.onTheme = onTheme;
-    this.onRotate = onRotate;
     this.onCross = onCross;
     this.onWish = onWish;
     this.onMode = onMode;
     this.onMusic = onMusic;
     this.musicOn = false;
     this.mode = 'year';
-    this.rotating = true;
     this.uiHidden = false;
 
     this.btnCross = document.getElementById('btn-cross');
     this.btnWish = document.getElementById('btn-wish');
     this.btnMode = document.getElementById('btn-mode');
     this.btnMusic = document.getElementById('btn-music');
-    this.btnRotate = document.getElementById('btn-rotate');
     this.btnHide = document.getElementById('btn-hide');
     this.btnShow = document.getElementById('btn-show');
     this.themeGroup = document.getElementById('theme-group');
 
     this._buildThemes(initialTheme);
-    this.btnRotate.setAttribute('aria-pressed', 'true');
     this.btnMode.setAttribute('aria-pressed', 'false');
     this._bind();
   }
@@ -56,9 +52,6 @@ export class Toolbar {
       this.onMode(this.mode === 'year' ? 'scatter' : 'year');
     });
     this.btnMusic.addEventListener('click', () => this.onMusic?.());
-    this.btnRotate.addEventListener('click', () => {
-      this.setRotate(!this.rotating);
-    });
     this.btnHide.addEventListener('click', () => this.setUIHidden(true));
     this.btnShow.addEventListener('click', () => this.setUIHidden(false));
 
@@ -67,11 +60,7 @@ export class Toolbar {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return;
 
       const k = e.key.toLowerCase();
-      if (e.code === 'Space') {
-        if (tag === 'BUTTON') return;
-        e.preventDefault();
-        this.setRotate(!this.rotating);
-      } else if (k === 'x' || k === 't') {
+      if (k === 'x' || k === 't') {
         this.onMode(this.mode === 'year' ? 'scatter' : 'year');
       } else if (k === 'h') {
         this.setUIHidden(!this.uiHidden);
@@ -116,13 +105,6 @@ export class Toolbar {
       btn.classList.toggle('active', key === id);
       btn.setAttribute('aria-pressed', String(key === id));
     }
-  }
-
-  setRotate(on) {
-    this.rotating = on;
-    this.btnRotate.textContent = on ? '暂停旋转' : '继续旋转';
-    this.btnRotate.setAttribute('aria-pressed', String(on));
-    this.onRotate(on);
   }
 
   setUIHidden(hidden) {

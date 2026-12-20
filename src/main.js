@@ -19,6 +19,8 @@ import { generateYearLayout } from './scene/yearLayout.js';
 import { pickTarget } from './scene/fireworkTarget.js';
 import { soundDelay } from './scene/fireworksMath.js';
 import { rasterizeWishSample } from './scene/textRaster.js';
+import { PhotoBackground } from './scene/background.js';
+import auroraBgUrl from './assets/aurora-bg.jpg';
 import { PointerControls } from './interaction/pointerControls.js';
 import { Toolbar } from './ui/toolbar.js';
 import { Countdown } from './ui/countdown.js';
@@ -27,7 +29,7 @@ import { WishPanel } from './ui/wishPanel.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { loadWish, saveWish, sanitizeWish } from './storage/wish.js';
 import { THEMES, THEME_ORDER, mixTheme } from './config/themes.js';
-import { YEAR_LAYOUT, QUALITY_PRESETS, pickInitialQuality, SCULPTURE_BOUNDS, LAKE_BOUNDS } from './config/constants.js';
+import { YEAR_LAYOUT, QUALITY_PRESETS, pickInitialQuality, SCULPTURE_BOUNDS } from './config/constants.js';
 import { targetYear, previousYear } from './config/year.js';
 
 const canvas = document.getElementById('scene');
@@ -62,6 +64,10 @@ function start() {
   const engine = new Engine(canvas, { onError: showError });
   engine.setQuality(preset);
 
+  // 背景：实拍极光照片整屏铺底（cover 适配 + 相机小幅转动视差）
+  const background = new PhotoBackground(engine.scene, auroraBgUrl);
+  background.setViewport(engine.width, engine.height);
+
   const ripples = new Ripples(engine.scene);
   const lake = new Lake(engine.scene, {
     width: engine.width,
@@ -75,6 +81,12 @@ function start() {
     camera: engine.camera,
   });
   const mountains = new Mountains(engine.scene);
+  // 照片背景自带天空、雪山与湖面，隐藏程序化场景的对应部分
+  backdrop.sky.visible = false;
+  backdrop.stars.visible = false;
+  mountains.mesh.visible = false;
+  mountains.lightPoints.visible = false;
+  lake.reflector.visible = false;
   const dust = new Dust(engine.scene, {
     count: Math.round(preset.dustCount * 0.45 * (mobile ? 0.6 : 1)),
     pixelRatio: engine.pixelRatio,
@@ -196,15 +208,12 @@ function start() {
         halfW: SCULPTURE_BOUNDS.maxX,
         halfH: (SCULPTURE_BOUNDS.maxY - SCULPTURE_BOUNDS.minY) / 2,
       },
-      lakeRadius: LAKE_BOUNDS.radius,
+      lakeRadius: 0,
       skyHalfW: halfW,
       skyRight: { x: ce[0], y: ce[1], z: ce[2] },
     });
     if (target.kind === 'sculpture') {
       ripples.spawn(new THREE.Vector3(target.point.x, target.point.y, target.point.z), 1.35);
-      sound.playRipple();
-    } else if (target.kind === 'lake') {
-      ripples.spawn(new THREE.Vector3(target.point.x, 0, target.point.z), 1);
       sound.playRipple();
     } else {
       const style = STYLE_LIST[skyStyleIdx++ % STYLE_LIST.length];
@@ -228,6 +237,7 @@ function start() {
   engine.add(sculpture);
   engine.add({ update: (dt, time) => skyWish.update(dt, time, engine.camera) });
   engine.add(controls);
+  engine.add({ update: () => background.setParallax(controls.yaw, controls.pitch) });
 
   // ---------- 主题状态与平滑过渡 ----------
   let themeFrom = THEMES[THEME_ORDER[0]];
@@ -321,7 +331,7 @@ function start() {
         // 2026 散开成星云 → 重组成 2027 → 涟漪 + 钟声 → 开场礼炮 → 压轴礼花 → 愿望定格
         sculpture.morphTo(year, layoutTarget, () => {
           ripples.spawn(new THREE.Vector3(0, 0.6, 0), 1.2);
-          ripples.spawn(new THREE.Vector3(0, 5.0, 0), 0.9);
+          ripples.spawn(new THREE.Vector3(0, YEAR_LAYOUT.centerY, 0), 0.9);
           sound.playBell();
           show.start({ yearSample });
         });
@@ -458,9 +468,6 @@ function start() {
     onCross: handleCrossYear,
     onWish: () => wishPanel.toggle(),
     onMusic: handleMusic,
-    onRotate: (on) => {
-      controls.autoRotate = on;
-    },
   });
 
   document.addEventListener('keydown', (e) => {
@@ -475,7 +482,6 @@ function start() {
     const CONVERGE_END = 2.35;
     let time = 0;
     let done = false;
-    let autoRotateBefore = true;
     let rippleA = false;
     let rippleB = false;
 
@@ -491,15 +497,12 @@ function start() {
       controls.targetYaw = 0;
       controls.targetPitch = 0.12;
       controls.targetDistance = controls.baseDistance;
-      controls.autoRotate = autoRotateBefore;
       document.body.classList.remove('intro');
       window.removeEventListener('pointerdown', finish, true);
       window.removeEventListener('keydown', finish, true);
     };
 
     const begin = () => {
-      autoRotateBefore = controls.autoRotate;
-      controls.autoRotate = false;
       document.body.classList.add('intro');
       sculpture.morph = 1;
       sculpture.morphTarget = 1;
@@ -559,6 +562,7 @@ function start() {
     lake.resize(engine.width, engine.height, engine.pixelRatio);
     skyWish.setPixelRatio(engine.pixelRatio);
     controls.setAspect(engine.aspect);
+    background.setViewport(engine.width, engine.height);
   };
   window.addEventListener('resize', syncSizes);
 
@@ -571,6 +575,7 @@ function start() {
   engine.start();
   window.__newyear = {
     engine,
+    background,
     sculpture,
     skyWish,
     mountains,

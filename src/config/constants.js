@@ -1,7 +1,7 @@
 /** 粒子年份雕塑布局常量 */
 export const YEAR_LAYOUT = {
   worldWidth: 8.2,
-  centerY: 5.0,
+  centerY: 2.0,
   depth: 0.6,
 };
 
@@ -9,8 +9,8 @@ export const YEAR_LAYOUT = {
 export const SCULPTURE_BOUNDS = {
   minX: -4.4,
   maxX: 4.4,
-  minY: 3.7,
-  maxY: 6.3,
+  minY: 0.7,
+  maxY: 3.3,
   minZ: -1.0,
   maxZ: 1.0,
 };

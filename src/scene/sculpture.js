@@ -75,7 +75,7 @@ const vertexShader = /* glsl */ `
     col = mix(col, uColor3, step(2.5, aTint));
     col = mix(col, uColor4, step(3.5, aTint));
 
-    vColor = col * (0.82 + 0.28 * twinkle) * (1.0 + rippleGlow * 1.6);
+    vColor = col * (1.15 + 0.3 * twinkle) * (1.0 + rippleGlow * 1.6);
     vAlpha = mix(1.0, 0.92, m);
   }
 `;
@@ -97,7 +97,7 @@ const fragmentShader = /* glsl */ `
  * 可散开成星云并重组为新布局（跨年变形）。
  */
 export class Sculpture {
-  constructor(scene, { count, layout, pixelRatio = 1, rippleUniforms, centerY = 5 } = {}) {
+  constructor(scene, { count, layout, pixelRatio = 1, rippleUniforms, centerY = 2.0 } = {}) {
     this.count = count;
     this.year = 0;
     this.pending = null;
@@ -120,7 +120,7 @@ export class Sculpture {
     this.uniforms = {
       uTime: { value: 0 },
       uMorph: { value: 0 },
-      uSize: { value: 28 },
+      uSize: { value: 40 },
       uPixelRatio: { value: pixelRatio },
       uCenterY: { value: centerY },
       uColor0: { value: new THREE.Vector3(1, 1, 1) },

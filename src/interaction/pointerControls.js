@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 /**
- * 鼠标 / 触屏视角控制：拖拽旋转、滚轮缩放、双指捏合缩放、双击复位
+ * 鼠标 / 触屏视角控制：拖拽小幅调整视角、滚轮/双指小幅缩放、双击复位
  */
 export class PointerControls {
   constructor(canvas, camera, { target = new THREE.Vector3(0, 5.6, 0), onClick } = {}) {
@@ -24,7 +24,10 @@ export class PointerControls {
     this.targetYaw = 0;
     this.targetPitch = 0.12;
 
-    this.autoRotate = true;
+    // 背景为固定机位的照片：只允许小幅拖动视角，避免与照片透视穿帮
+    this.yawLimit = 0.16;
+    this.minPitch = 0.0;
+    this.maxPitch = 0.26;
     this.dragging = false;
     this.pointers = new Map();
     this.lastPinch = 0;
@@ -62,8 +65,8 @@ export class PointerControls {
       }
 
       if (this.pointers.size === 1) {
-        this.targetYaw -= dx * 0.0055;
-        this.targetPitch = clamp(this.targetPitch + dy * 0.0042, -0.18, 0.85);
+        this.targetYaw = clamp(this.targetYaw - dx * 0.0055, -this.yawLimit, this.yawLimit);
+        this.targetPitch = clamp(this.targetPitch + dy * 0.0042, this.minPitch, this.maxPitch);
       } else if (this.pointers.size === 2) {
         const d = this._pinchDistance();
         if (this.lastPinch > 0) {
@@ -104,12 +107,13 @@ export class PointerControls {
     return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
 
-  /** 竖屏窄屏时拉远相机，保证树和星云都在画面内 */
+  /** 竖屏窄屏时拉远相机，保证年份雕塑都在画面内 */
   setAspect(aspect) {
     const factor = Math.max(1, 0.62 / aspect);
     this.baseDistance = 18.5 * factor;
-    this.minDistance = 8 * factor;
-    this.maxDistance = 34 * factor;
+    // 照片背景固定：只允许很小的推拉范围
+    this.minDistance = this.baseDistance * 0.92;
+    this.maxDistance = this.baseDistance * 1.08;
     if (!this._initialized) {
       this.distance = this.targetDistance = this.baseDistance;
       this._initialized = true;
@@ -125,9 +129,6 @@ export class PointerControls {
   }
 
   update(dt) {
-    if (this.autoRotate && !this.dragging) {
-      this.targetYaw += dt * 0.1;
-    }
     const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
     this.yaw += (this.targetYaw - this.yaw) * k;
     this.pitch += (this.targetPitch - this.pitch) * k;
