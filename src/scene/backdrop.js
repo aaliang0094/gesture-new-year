@@ -83,43 +83,46 @@ const skyFragment = /* glsl */ `
     return v;
   }
 
-  // 极光幕帘：蜿蜒的亮底边 + 向上伸展的细密竖直光柱，亮柱伸得更高、暗柱更快消散
+  // 极光幕帘：蜿蜒的亮底边 + 向上伸展的细密竖直光柱；光柱从底边一直延伸到天顶
   float auroraCurtain(float az, float el, float time, float seed, float baseEl, float dens, float speed) {
     // 幕帘底边在天空中蜿蜒起伏（整数倍频保证绕一圈首尾相接）
-    float path = sin(az + seed + time * 0.05) * 0.56
-               + sin(az * 2.0 - seed * 1.9 - time * 0.034) * 0.29
-               + sin(az * 3.0 + time * 0.022 + seed * 3.3) * 0.15;
+    float path = sin(az + seed + time * 0.05) * 0.42
+               + sin(az * 2.0 - seed * 1.9 - time * 0.034) * 0.26
+               + sin(az * 3.0 + time * 0.022 + seed * 3.3) * 0.18
+               + sin(az * 5.0 - seed * 2.3 + time * 0.03) * 0.14;
     float base = baseEl + path * 0.075;
     float d = el - base;
 
     // 竖直光柱：随高度轻微倾斜并带细微波纹，形成尖细、明暗分明的竖条
     float drift = time * speed;
-    float x = az + drift + d * 0.32 + 0.01 * sin(d * 22.0 + seed * 3.0 + time * 0.5);
+    float x = az + drift + d * 0.3 + 0.012 * sin(d * 18.0 + seed * 3.0 + time * 0.5);
     vec2 ring = vec2(cos(x), sin(x));
     float coarse = ringFbm(x, dens, vec2(seed * 17.3, seed * 5.1));
-    float fine = noise2(ring * dens * 3.4 + vec2(seed * 31.7, 7.7));
-    float micro = noise2(ring * dens * 6.8 + vec2(seed * 23.9, 3.3));
-    float rays = coarse * 0.64 + fine * 0.26 + micro * 0.10;
-    rays = smoothstep(0.28, 0.62, rays);
-    rays = rays * (0.5 + 0.5 * rays);
+    float fine = noise2(ring * dens * 3.1 + vec2(seed * 31.7, 7.7));
+    float micro = noise2(ring * dens * 6.3 + vec2(seed * 23.9, 3.3));
+    float rays = coarse * 0.5 + fine * 0.3 + micro * 0.2;
+    rays = smoothstep(0.4, 0.6, rays);
+    rays = rays * (0.35 + 0.65 * rays);
 
-    // 清晰的下边缘；亮柱向上延伸更高
+    // 清晰的下边缘；光柱一直延伸到高处，暗柱稍快消散
     float rise = smoothstep(-0.004, 0.003, d);
-    float fade = exp(-max(d, 0.0) * mix(32.0, 5.2, rays));
+    float fade = exp(-max(d, 0.0) * mix(8.0, 1.1, rays));
     // 光柱内部缓慢流动的明暗闪烁
-    float shimmer = 0.86 + 0.14 * sin(time * 1.8 + d * 38.0 + seed * 5.0 + ring.x * 7.0 + ring.y * 5.0);
-    float body = rise * fade * (0.08 + 0.92 * rays) * shimmer;
+    float shimmer = 0.86 + 0.14 * sin(time * 1.8 + d * 30.0 + seed * 5.0 + ring.x * 7.0 + ring.y * 5.0);
+    float body = rise * fade * (0.12 + 0.88 * rays) * shimmer;
+    // 幕帘整体的柔和绿光
+    float glow = rise * exp(-max(d, 0.0) * 2.2) * 0.06 * shimmer;
 
-    // 幕帘底部的亮边
-    float rim = rise * exp(-abs(d) * 80.0) * (0.25 + 0.75 * rays) * 0.45 * shimmer;
+    // 幕帘底部的亮边（亮绿色光带）
+    float rim = rise * exp(-abs(d) * 42.0) * (0.35 + 0.65 * rays) * 0.3 * shimmer;
 
     // 沿幕帘的明暗团块：把整圈光墙打散成一段段亮度不同的光带
     vec2 foldDir = vec2(cos(az - drift), sin(az - drift));
     float fold = noise2(foldDir * 1.5 + vec2(seed * 13.1, seed * 7.7)) * 0.65
                + noise2(foldDir * 4.2 + vec2(seed * 3.7, seed * 19.3)) * 0.35;
-    fold = 0.08 + 0.92 * smoothstep(0.28, 0.74, fold);
+    fold = 0.15 + 0.85 * smoothstep(0.3, 0.75, fold);
 
-    return (body + rim) * fold;
+    return (body + glow + rim) * fold;
   }
 
   void main() {
@@ -140,7 +143,7 @@ const skyFragment = /* glsl */ `
     dAz = atan(sin(dAz), cos(dAz));
     float focus = smoothstep(uViewHalf * 0.95, uViewHalf * 0.4, abs(dAz))
                 * smoothstep(0.0, 0.06, h) * smoothstep(0.52, 0.3, h);
-    float sceneDim = mix(1.0, 0.28, focus);
+    float sceneDim = mix(1.0, 0.62, focus);
 
     // 缓慢漂移的星云云团
     vec3 q = dir * 2.4 + vec3(uTime * 0.008, 0.0, uTime * 0.005);
@@ -151,12 +154,12 @@ const skyFragment = /* glsl */ `
     float cloudB = smoothstep(0.46, 0.9, n2) * skyMask;
     col += (uNebulaA * cloudA * 0.5 + uNebulaB * cloudB * 0.45) * sceneDim;
 
-    // 极光：三层高度错落的幕帘叠加，底青绿、高处过渡为主题高光色
-    float a1 = auroraCurtain(az, h, uTime, 0.0, 0.075, 4.8, 0.05);
-    float a2 = auroraCurtain(az, h, uTime * 1.08, 2.7, 0.14, 6.0, 0.04);
-    float a3 = auroraCurtain(az, h, uTime * 0.92, 5.9, 0.215, 7.2, 0.032);
-    vec3 auroraCol = mix(uAuroraA * 2.05, uAuroraB * 1.7, smoothstep(0.07, 0.4, h));
-    col += auroraCol * (a1 + a2 * 0.64 + a3 * 0.42) * sceneDim;
+    // 极光：三层高度错落的幕帘叠加，底亮绿、高处过渡到主题高光色
+    float a1 = auroraCurtain(az, h, uTime, 0.0, 0.04, 7.5, 0.05);
+    float a2 = auroraCurtain(az, h, uTime * 1.08, 2.7, 0.1, 9.5, 0.04);
+    float a3 = auroraCurtain(az, h, uTime * 0.92, 5.9, 0.17, 11.5, 0.032);
+    vec3 auroraCol = mix(uAuroraA, uAuroraB, smoothstep(0.25, 0.85, h));
+    col += auroraCol * (a1 + a2 * 0.5 + a3 * 0.3) * sceneDim;
 
     gl_FragColor = vec4(col, 1.0);
   }

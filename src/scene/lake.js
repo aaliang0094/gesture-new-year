@@ -74,7 +74,7 @@ const lakeFragment = /* glsl */ `
     refl += texture2D(tDiffuse, clamp(baseUv + distort * 0.55 - vec2(0.002, 0.0), 0.002, 0.998)).rgb;
     refl /= 3.0;
     // 提高对比度：压暗天空漫反射的底色，让树和灯光的倒影更清晰
-    refl = max(refl - vec3(0.03), vec3(0.0)) * 1.6;
+    refl = max(refl - vec3(0.03), vec3(0.0)) * 1.15;
 
     // 菲涅尔：视线越贴近水面，反射越强
     float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 2.6);

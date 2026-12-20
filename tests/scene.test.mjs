@@ -21,6 +21,16 @@ test('主题配置完整且顺序有效', () => {
   }
 });
 
+test('默认主题是深蓝夜空 + 亮绿极光幕帘', () => {
+  const t = THEMES[THEME_ORDER[0]];
+  // 夜空偏深蓝：蓝通道最大
+  assert.ok(t.skyTop[2] > t.skyTop[0] && t.skyTop[2] > t.skyTop[1]);
+  assert.ok(t.skyBottom[2] > t.skyBottom[0] && t.skyBottom[2] > t.skyBottom[1]);
+  // 极光偏亮绿：绿通道明显高于红 / 蓝
+  assert.ok(t.auroraA[1] > t.auroraA[0] * 3 && t.auroraA[1] > t.auroraA[2] * 2);
+  assert.ok(t.auroraB[1] > t.auroraB[0] * 2);
+});
+
 test('mixTheme 在 0 与 1 时分别等于起点与终点，中间值落在区间内', () => {
   const a = THEMES[THEME_ORDER[0]];
   const b = THEMES[THEME_ORDER[1]];

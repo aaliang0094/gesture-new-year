@@ -66,7 +66,7 @@ const fragmentShader = /* glsl */ `
     // 极光映在雪面与山脊
     float auroraWave = 0.5 + 0.5 * sin(uTime * 0.25 + ang * 3.0);
     vec3 auroraTint = mix(uAuroraA, uAuroraB, auroraWave);
-    col += auroraTint * snowMask * (0.12 + 0.2 * topGlow);
+    col += auroraTint * snowMask * (0.16 + 0.26 * topGlow);
     col += auroraTint * 0.12 * (1.0 - snowMask) * smoothstep(0.0, uMaxHeight, y);
 
     // 烟花映亮雪山
@@ -207,7 +207,7 @@ export class Mountains {
     const p = theme.palette;
     u.uRockDeep.value.set(theme.skyBottom[0] * 1.4 + 0.008, theme.skyBottom[1] * 1.4 + 0.01, theme.skyBottom[2] * 1.4 + 0.02);
     u.uRock.value.set(theme.skyBottom[0] * 1.0 + p[1][0] * 0.03 + 0.02, theme.skyBottom[1] * 1.0 + p[1][1] * 0.03 + 0.03, theme.skyBottom[2] * 1.0 + p[1][2] * 0.04 + 0.05);
-    u.uSnow.value.set(0.115 + p[0][0] * 0.008, 0.155 + p[0][1] * 0.008, 0.235 + p[0][2] * 0.008);
+    u.uSnow.value.set(0.2 + p[0][0] * 0.01, 0.25 + p[0][1] * 0.01, 0.34 + p[0][2] * 0.01);
     u.uAuroraA.value.set(...theme.auroraA).multiplyScalar(1.15);
     u.uAuroraB.value.set(...theme.auroraB).multiplyScalar(1.15);
     this.lightUniforms.uColor.value.set(1.8, 1.05 + p[2][1] * 0.05, 0.42);
