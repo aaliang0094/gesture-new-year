@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05060a" />
+    <meta name="description" content="3D 粒子跨年互动：雪山极光湖面，点击天空放烟花，2026 变 2027，愿望定格夜空" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%86%3C/text%3E%3C/svg%3E" />
+    <title>2027 跨年 · 愿望烟花</title>
+  </head>
+  <body class="intro">
+    <canvas id="scene" aria-label="3D 粒子跨年互动画布" tabindex="0"></canvas>
+    <div id="intro-veil" aria-hidden="true"></div>
+
+    <div id="error-overlay" class="error-overlay hidden" role="alert">
+      <strong>无法启动 3D 场景</strong>
+      <p id="error-text">请使用支持 WebGL2 的浏览器并开启硬件加速。</p>
+    </div>
+
+    <div id="countdown" class="countdown hidden" aria-live="assertive">
+      <span id="countdown-num">3</span>
+    </div>
+
+    <div id="wish-modal" class="wish-modal hidden" role="dialog" aria-modal="true" aria-labelledby="wish-modal-title">
+      <div class="wish-panel">
+        <header class="wish-panel-head">
+          <h2 id="wish-modal-title">我的新年愿望</h2>
+          <button id="wish-close" class="wish-close" type="button" aria-label="关闭愿望编辑">×</button>
+        </header>
+        <label class="wish-field">
+          <span>页面标题（点击左上角标题也可直接改）</span>
+          <input id="wish-greeting" type="text" maxlength="24" placeholder="2027 新年快乐" autocomplete="off" />
+        </label>
+        <label class="wish-field">
+          <span>愿望语（漂浮在湖面上方，跨年时定格夜空）</span>
+          <input id="wish-message" type="text" maxlength="24" placeholder="愿新岁胜旧年" autocomplete="off" />
+        </label>
+        <label class="wish-field">
+          <span>署名（可选）</span>
+          <input id="wish-from" type="text" maxlength="16" placeholder="例如：小明" autocomplete="off" />
+        </label>
+        <footer class="wish-panel-foot">
+          <button id="wish-save" class="tool-btn primary" type="button">保存并绽放</button>
+          <button id="wish-reset" class="tool-btn" type="button">恢复默认</button>
+        </footer>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div id="ui">
+      <header class="topbar">
+        <p class="eyebrow">Happy New Year 2027</p>
+        <h1 class="brand">2027 新年快乐</h1>
+        <p class="subtitle">3D 粒子跨年 · 点击天空放烟花</p>
+        <p id="clock" class="clock"></p>
+      </header>
+
+      <div class="hint" aria-hidden="true">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+
+      <div class="toolbar" role="toolbar" aria-label="场景控制">
+        <button id="btn-cross" class="tool-btn primary" type="button" title="倒数 3-2-1，2026 变成 2027，烟花与愿望定格夜空 (C)">
+          跨年
+        </button>
+        <button id="btn-wish" class="tool-btn" type="button" title="编辑新年愿望 (B)">愿望</button>
+        <button id="btn-mode" class="tool-btn" type="button" title="年份粒子聚拢 / 散开成星云 (X)">散开</button>
+        <button id="btn-music" class="tool-btn" type="button" title="播放/停止背景音乐 (M)" aria-pressed="false">音乐</button>
+        <div class="divider" aria-hidden="true"></div>
+        <div id="theme-group" class="theme-group" role="group" aria-label="主题配色"></div>
+        <div class="divider" aria-hidden="true"></div>
+        <button id="btn-rotate" class="tool-btn" type="button" title="暂停/继续自动旋转 (Space)">暂停旋转</button>
+        <button id="btn-hide" class="tool-btn" type="button" title="隐藏界面 (H)">隐藏</button>
+      </div>
+
+      <button id="btn-show" class="tool-btn restore hidden" type="button" title="显示界面 (H)">显示界面</button>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

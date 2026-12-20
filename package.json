@@ -1,0 +1,19 @@
+{
+  "name": "gesture-new-year",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "3D 粒子跨年互动：雪山极光湖面、点击放烟花、2026 变 2027、愿望定格夜空",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,157 @@
+# 设计文档 · 2027 跨年 · 愿望烟花
+
+> 状态：v1.0 功能完成（2026-12-20）
+>
+> **原创声明**：场景、着色器、音效与文案均为本项目原创实现，仅复用本人此前项目（gesture-christmas-tree）中的通用引擎思路；不引入任何第三方素材或音频文件。第三方依赖只有官方 npm 包（见 `THIRD_PARTY_NOTICES.md`）。
+
+---
+
+## 1. 项目目标
+
+做一个**打开网页就能玩**的 3D 粒子跨年互动页，面向抖音竖屏录屏传播：
+
+- 雪山、极光夜空、镜面湖，中央是粒子年份大字（今年 → 明年）；
+- 点击天空放烟花、点击湖面起涟漪、点击雕塑弹开粒子、点击流星触发「流星许愿」；
+- 一键「跨年」：3-2-1 倒数 → 2026 散成星云重组成 2027 → 开场礼炮 → 「2027」造型烟花 → 压轴大礼花 → 愿望语定格夜空；
+- 可编辑标题、愿望语、署名（只存本地 localStorage），愿望语同时出现在湖面粒子文字与夜空定格文字；
+- 三套主题配色平滑切换；Web Audio 实时合成音效与《Auld Lang Syne》八音盒背景音乐；
+- 纯前端静态页，GitHub Actions 自动部署 GitHub Pages。
+
+### 1.1 明确不做
+
+- 账号、云端存储、后端接口
+- 摄像头手势（本项目无 MediaPipe 依赖）
+- 竖屏视频录制（后续可按需从 christmas_tree_2 的 `shortVideo.js` 移植）
+
+---
+
+## 2. 用户体验流程
+
+```
+打开页面
+  ├─ 开场：星尘汇聚成「2026」+ 镜头推近 + 湖面涟漪（约 3.2s，任意点击/按键跳过）
+  ├─ 默认：2026 粒子雕塑居中，相机缓慢环绕；顶部「距 2027 还有 X 天 HH:MM:SS」
+  ├─ 点击雕塑 → 粒子弹开 + 涟漪；点击湖面 → 涟漪；点击天空 → 烟花；点击流星 → 三连许愿烟花
+  ├─ 点击「跨年」→ 3-2-1 倒数 → 2026 散开 → 2027 聚拢 → 钟声 + 整场演出（约 12s）
+  ├─ 点击「愿望」→ 编辑标题 / 愿望语 / 署名 → 保存并绽放（湖面文字重排 + 文字烟花）
+  ├─ 「散开 / 聚拢」切换年份粒子的星云形态；主题色块切换三套配色；音乐开关；暂停旋转；隐藏界面
+  └─ 无 WebGL2 → 显示错误提示遮罩
+```
+
+**键盘快捷键**（输入框聚焦时禁用）：`Space` 暂停/继续自动旋转，`X`/`T` 散开/聚拢，`H` 隐藏/显示界面，`M` 音乐，`B` 愿望面板，`C` 跨年，`1/2/3` 切换主题，`Esc` 关闭面板/恢复界面。
+
+---
+
+## 3. 技术架构
+
+- Vite 6 + 原生 ES Module（JSDoc 注释，无框架）
+- Three.js（WebGL2）：ShaderMaterial 点精灵 / 实例化光带、EffectComposer + UnrealBloomPass + OutputPass（ACES）、Reflector 镜面湖
+- Web Audio API 实时合成（无音频文件）
+- localStorage 保存愿望与音乐偏好
+- `node --test` 纯 Node 单测，核心逻辑抽成不依赖 DOM / three 的纯函数
+
+### 3.1 模块
+
+```
+src/
+├─ main.js                  组装模块、主题过渡、跨年演出/愿望/声音编排、开场动画（window.__newyear 调试句柄）
+├─ style.css                界面样式（暗色玻璃拟态、工具栏、愿望弹窗、倒计时）
+├─ core/engine.js           渲染器、相机、泛光后期、主循环、尺寸与像素比、画质档位
+├─ config/
+│  ├─ themes.js             3 套主题（线性空间 RGB）+ mixTheme 插值（纯函数）
+│  ├─ constants.js          年份雕塑布局/包围盒、湖面范围、画质三档、pickInitialQuality（纯函数）
+│  └─ year.js               targetYear / previousYear（纯函数）
+├─ time/clock.js            下一个元旦、剩余毫秒、倒计时格式化（纯函数）
+├─ utils/random.js          TAU、mulberry32（确定性随机）
+├─ scene/
+│  ├─ backdrop.js           夜空穹顶：渐变 + 星云 + 极光幕帘 + 闪烁星空
+│  ├─ mountains.js / mountainLayout.js   环湖雪山（雪线/极光染色/烟花闪光）+ 山脚暖光
+│  ├─ lake.js               Reflector 镜面湖（水波、涟漪、菲涅尔、倒影渐隐）
+│  ├─ ripples.js            点击涟漪（粒子/湖面共享 uniform）
+│  ├─ sculpture.js          年份粒子雕塑（聚拢 ↔ 星云 morph、按序号着色、闪烁）
+│  ├─ yearMask.js / yearLayout.js        年份文字栅格化蒙版 + 粒子布局（纯函数）
+│  ├─ fireworks.js / fireworksMath.js    实例化光带烟花：火箭 + 8 种花型 + 大礼花 + 造型烟花
+│  ├─ fireworkTarget.js     点击射线 → 雕塑 / 湖面 / 天空目标（纯函数）
+│  ├─ newYearShow.js        跨年演出时间线编排
+│  ├─ skyWish.js            夜空定格愿望文字 + fitFormationScale（纯函数）
+│  ├─ textRaster.js / textLayout.js / textParticles.js   文字点阵采样与湖面粒子文字
+│  ├─ smoke.js              爆炸轻烟
+│  ├─ snow.js / dust.js / bokeh.js / shootingStar.js     雪、星尘、光斑、流星
+├─ interaction/pointerControls.js        拖拽旋转 / 滚轮缩放 / 双指 / 双击复位 / 点击判定
+├─ audio/soundEngine.js     Web Audio 合成音效 + 八音盒《Auld Lang Syne》
+├─ storage/wish.js          愿望读写与清洗（纯函数）
+└─ ui/                      toolbar / wishPanel / countdown / countdownClock
+```
+
+### 3.2 主循环与渲染
+
+- `Engine` 维护 `updatables`，每帧 `update(dt, time)` 后 `composer.render()`；`dt` 上限 0.05s。
+- 每帧顺序：ripples → lake → backdrop → mountains → dust → bokeh → snow → shootingStars → smoke → fireworks → sculpture → skyWish → textParticles → controls → 主题过渡 → 演出/氛围烟花。
+- 泛光 `UnrealBloomPass(res, 0.55, 0.45, 0.55)`；画质预设里 `bloomScale` 固定 1.0（低分辨率 mip 会把亮点放大成方块）。
+- 页面隐藏时暂停渲染并挂起音频。
+
+### 3.3 烟花（fireworks.js）
+
+- 12000 粒子固定池，CPU 更新位置/速度/寿命；GPU 用 `InstancedBufferGeometry`，每颗粒子是一条沿速度方向拉伸的屏幕空间光带（尾端 → 头部胶囊），形状在片元里用胶囊 SDF 裁剪成圆形光带。
+- 顶点着色器把 `position.x → 垂直方向`、`position.y → 速度方向`，该映射会翻转三角形绕序，材质必须 `side: THREE.DoubleSide`（否则全部被背面剔除）。
+- 生命周期：白热（`hotFlash`，`uHotBoost` 控制过曝强度）→ 本色 → 暗红余烬（`emberMix`）并碎出余烬子粒子；十字裂变（`splitSchedule`）。
+- 花型：牡丹 peony / 圆环 ring / 垂柳 willow / 双层 double / 星屑爆 crackle / 频闪 strobe / 十字裂变 crossette / 棕榈 palm，压轴大礼花 grand；另有文字造型 `launchText`（相机基向量摆点、定格后散开）。
+- 爆心特效：闪光 + 冲击环（`fx` 小池）+ 轻烟 + `mountains.flash(color)` 染亮雪山；`onExplode` 按距离延迟播放爆炸声（`soundDelay`）。
+- 加色混合下片元输出 `vec4(col * intensity, 1.0)`：alpha 恒为 1，避免 `intensity²` 把峰值推到过曝。
+
+### 3.4 跨年演出（newYearShow.js）
+
+| 时间 | 事件 |
+|---|---|
+| 倒数 3-2-1 | 居中大数字 + 滴答声 |
+| 倒数结束 | 2026 散成星云 → 换成 2027 布局 → 聚拢成 2027 → 涟漪 + 钟声 |
+| 0–1.46s | 开场礼炮：9 发不同花型左右交替升空 |
+| 2.4s | 「2027」文字造型烟花 |
+| 2.4–5.6s | 两侧持续烘托（willow / ring / peony / double / crackle / strobe / crossette / palm） |
+| 6.6s | 压轴大礼花在夜空正中炸开 |
+| 7.45s | 火星汇聚成愿望语 + 署名并定格夜空（`SkyWish.reveal`） |
+| 7.6–10.25s | 定格后两侧柔和伴放 |
+| 11.8s | 演出结束，按钮回到「跨年」 |
+
+### 3.5 愿望与主题
+
+- `wish.js`：`sanitizeWish` 去空白、限长（标题 24 / 愿望语 24 / 署名 16）、空值回退默认；`loadWish/saveWish` 容忍损坏 JSON 与隐私模式。
+- `textRaster.js`：离屏 canvas 栅格化（衬线 700 字重、step 2 采样）→ 归一化点阵，文字烟花与定格文字共用。
+- 主题：`THEMES` 三套（鎏金红 / 紫霞星夜 / 极光冰蓝），`mixTheme` 在 0.9s 内插值整套配色并逐帧分发到所有物体。
+
+### 3.6 音频
+
+- 全部 Web Audio 实时合成：水波、升空呼啸、爆炸轰鸣 + 噼啪 + 回响、倒数滴答、跨年钟声。
+- 背景音乐：八音盒音色 + 铺底和弦 + 低音演奏公有领域传统旋律《Auld Lang Syne》，65 拍循环，`setInterval` 提前 0.5s 调度。
+- 浏览器自动播放策略：首次交互解锁 AudioContext；音乐偏好存 localStorage。
+
+---
+
+## 4. 性能与适配
+
+- 画质三档（`QUALITY_PRESETS`）：按移动端 / 省流量 / CPU 核心数选择粒子数量与 DPR 上限（`pickInitialQuality`）。
+- 窄屏自动拉远相机（`PointerControls.setAspect`），竖屏时文字与造型烟花按视口宽度等比缩放。
+- 全屏天空 shader 每帧执行（含反射相机二次渲染），噪声函数保持轻量。
+
+---
+
+## 5. 测试
+
+`npm test`（`node --test tests/*.test.mjs`）覆盖纯函数与回归项：
+
+- `scene.test.mjs`：主题配置与插值、画质档位、随机数、年份布局、山脊布局、山脚灯火、文字蒙版采样
+- `fireworks.test.mjs`：烟花数学函数、点击目标判定、涟漪参数
+- `wish.test.mjs`：愿望清洗/存储、定格文字缩放
+- `clock.test.mjs`：跨年倒计时与年份计算
+- `audio.test.mjs`：旋律/和弦数据完整性、无 AudioContext 时安全构造
+- `smoke.test.mjs`：package.json / index.html、烟花着色器回归（双面渲染、无调试残留）
+
+浏览器实测用 Playwright + `window.__newyear` 调试句柄（截图、读取/驱动各模块）。
+
+---
+
+## 6. 已知限制 / 后续
+
+- 相机自动环绕时，固定在世界的湖面文字与夜空文字会随视角偏移；可在演出期间暂停自动旋转或改为跟随相机。
+- 移动端真机与性能自动降档尚未实测。
+- 竖屏视频录制导出未实现。

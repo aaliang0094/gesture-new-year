@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  P_KIND,
+  clamp,
+  streakLength,
+  hotFlash,
+  emberMix,
+  brightnessAt,
+  shouldSpawnEmber,
+  splitSchedule,
+  soundDelay,
+} from '../src/scene/fireworksMath.js';
+import { pickTarget } from '../src/scene/fireworkTarget.js';
+import { RIPPLE } from '../src/interaction/rippleMath.js';
+
+test('fireworksMath 常量与 clamp', () => {
+  assert.deepEqual(P_KIND, { normal: 0, ember: 1, strobe: 2, formation: 3 });
+  assert.equal(clamp(5, 0, 3), 3);
+  assert.equal(clamp(-1, 0, 3), 0);
+  assert.equal(clamp(2, 0, 3), 2);
+  assert.ok(RIPPLE.max > 0 && RIPPLE.life > 0 && RIPPLE.speed > 0);
+});
+
+test('streakLength 随速度增大并夹在 [0, maxLen]', () => {
+  assert.equal(streakLength(0), 0);
+  assert.ok(Math.abs(streakLength(10, { trailTime: 0.1, trailScale: 1, maxLen: 2 }) - 1) < 1e-9);
+  assert.equal(streakLength(100, { trailTime: 0.1, trailScale: 1, maxLen: 2 }), 2);
+  assert.equal(streakLength(-10, { trailTime: 0.1, trailScale: 1, maxLen: 2 }), 1);
+  assert.ok(streakLength(10, { trailScale: 2 }) > streakLength(10, { trailScale: 1 }));
+});
+
+test('hotFlash 从 1 快速衰减到 0', () => {
+  assert.equal(hotFlash(0), 1);
+  assert.ok(hotFlash(0.05) < 1 && hotFlash(0.05) > 0);
+  assert.ok(hotFlash(0.1) < hotFlash(0.05));
+  assert.ok(hotFlash(1, 9) < 0.001);
+  assert.equal(hotFlash(5, 9), hotFlash(1, 9), 'age 超过 1 后夹到 1');
+});
+
+test('emberMix 在寿命后段平滑过渡', () => {
+  assert.equal(emberMix(0), 0);
+  assert.equal(emberMix(0.5), 0);
+  assert.equal(emberMix(0.6), 0);
+  assert.ok(Math.abs(emberMix(0.8) - 0.5) < 1e-9);
+  assert.equal(emberMix(1), 1);
+  assert.equal(emberMix(2), 1);
+});
+
+test('brightnessAt 按剩余寿命比幂衰减', () => {
+  assert.equal(brightnessAt(1), 1);
+  assert.equal(brightnessAt(0), 0);
+  assert.equal(brightnessAt(0.5, 2), 0.25);
+  assert.equal(brightnessAt(-1), 0);
+  assert.equal(brightnessAt(2), 1);
+});
+
+test('shouldSpawnEmber 仅在生命后 25% 且命中概率时返回 true', () => {
+  assert.equal(shouldSpawnEmber(0.2, 0.5, 0.3), true);
+  assert.equal(shouldSpawnEmber(0.2, 0.5, 0.6), false);
+  assert.equal(shouldSpawnEmber(0.3, 0.5, 0.1), false);
+  assert.equal(shouldSpawnEmber(0.1, 0, 0), false);
+});
+
+test('splitSchedule 围绕基准延迟小幅抖动', () => {
+  assert.equal(splitSchedule(0.5), 0.82);
+  assert.ok(Math.abs(splitSchedule(0) - 0.75) < 1e-9);
+  assert.ok(Math.abs(splitSchedule(1) - 0.89) < 1e-9);
+});
+
+test('soundDelay 由距离决定并夹在 [min, max]', () => {
+  assert.equal(soundDelay(0), 0.05);
+  assert.ok(Math.abs(soundDelay(14) - 0.1) < 1e-9);
+  assert.equal(soundDelay(1000), 0.25);
+  assert.equal(soundDelay(100, { speed: 100, min: 0, max: 10 }), 1);
+});
+
+test('pickTarget：射线命中雕塑 / 湖面 / 天空', () => {
+  // 正对雕塑平面 z=0
+  const s = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: 0, z: -1 });
+  assert.equal(s.kind, 'sculpture');
+  assert.deepEqual(s.point, { x: 0, y: 5, z: 0 });
+
+  // 雕塑右侧之外 → 湖面（向下射线）
+  const l = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: -1, z: -0.2 });
+  assert.equal(l.kind, 'lake');
+  assert.equal(l.point.y, 0);
+  assert.ok(Math.abs(l.point.z - 9) < 1e-9);
+
+  // 向上射线 → 天空，并夹到烟花舞台范围
+  const k = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: 1, z: 0.1 });
+  assert.equal(k.kind, 'sky');
+  assert.ok(k.point.y >= 7.2 && k.point.y <= 12.5);
+  assert.ok(k.point.z >= -6 && k.point.z <= 2);
+  assert.ok(Math.abs(k.point.x) <= 8);
+});
+
+test('pickTarget 支持自定义舞台范围', () => {
+  const k = pickTarget({ x: 0, y: 5, z: 10 }, { x: 1, y: 0.2, z: 0 }, { skyHalfW: 2, skyMinY: 9, skyMaxY: 10, skyDist: 50 });
+  assert.equal(k.kind, 'sky');
+  assert.equal(k.point.x, 2);
+  assert.equal(k.point.y, 10);
+});
