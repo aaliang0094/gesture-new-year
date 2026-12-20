@@ -101,3 +101,25 @@ test('pickTarget 支持自定义舞台范围', () => {
   assert.equal(k.point.x, 2);
   assert.equal(k.point.y, 10);
 });
+
+test('pickTarget 支持朝向相机的公告板雕塑平面', () => {
+  // 相机在 +X 侧看向 -X：右向量 (0,0,-1)，上向量 (0,1,0)，雕塑平面垂直于 X 轴
+  const sculptureFrame = {
+    center: { x: 0, y: 5, z: 0 },
+    right: { x: 0, y: 0, z: -1 },
+    up: { x: 0, y: 1, z: 0 },
+    halfW: 4.4,
+    halfH: 1.3,
+  };
+  const hit = pickTarget({ x: 10, y: 5, z: 0 }, { x: -1, y: 0, z: 0 }, { sculptureFrame });
+  assert.equal(hit.kind, 'sculpture');
+  assert.ok(Math.abs(hit.point.x) < 1e-9 && Math.abs(hit.point.y - 5) < 1e-9 && Math.abs(hit.point.z) < 1e-9);
+
+  // 横向偏离超过半宽 → 不命中雕塑
+  const side = pickTarget({ x: 10, y: 5, z: 6 }, { x: -1, y: 0, z: 0 }, { sculptureFrame });
+  assert.equal(side.kind, 'sky');
+
+  // 纵向偏离超过半高 → 不命中雕塑
+  const above = pickTarget({ x: 10, y: 8, z: 0 }, { x: -1, y: 0, z: 0 }, { sculptureFrame });
+  assert.equal(above.kind, 'sky');
+});

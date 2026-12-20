@@ -5,6 +5,7 @@ const vertexShader = /* glsl */ `
   uniform float uMorph;
   uniform float uSize;
   uniform float uPixelRatio;
+  uniform float uCenterY;
   uniform vec3 uColor0;
   uniform vec3 uColor1;
   uniform vec3 uColor2;
@@ -36,14 +37,21 @@ const vertexShader = /* glsl */ `
     p.xz = mat2(ca, -sa, sa, ca) * p.xz;
     p.y += arc * (aDelay - 0.5) * 2.4;
 
-    // 点击波纹：以点击点为圆心向外扩散的球面波，粒子被推离并短暂变亮
+    // 点击波纹：以点击点为圆心向外扩散的球面波，粒子被推离并短暂变亮。
+    // 雕塑始终面向相机，先把世界坐标的波纹起点换算到雕塑局部坐标系。
+    vec3 center = vec3(0.0, uCenterY, 0.0);
+    vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    vec3 camBack = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
     vec3 rippleOffset = vec3(0.0);
     float rippleGlow = 0.0;
     for (int i = 0; i < 4; i++) {
       float strength = uRippleInfo[i].y;
       if (strength > 0.0) {
+        vec3 w = uRippleOrigins[i] - center;
+        vec3 originLocal = center + vec3(dot(w, camRight), dot(w, camUp), -dot(w, camBack));
         float age = uRippleInfo[i].x;
-        vec3 toP = p - uRippleOrigins[i];
+        vec3 toP = p - originLocal;
         float dist = length(toP);
         float delta = dist - age * 9.0;
         float env = exp(-delta * delta * 0.28) * exp(-age * 0.85) * strength;
@@ -54,7 +62,9 @@ const vertexShader = /* glsl */ `
     }
     p += rippleOffset;
 
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    // 公告板：相对雕塑中心的位置在相机坐标系里摆放，相机转到任何角度年份都正面朝向镜头
+    vec3 q = p - center;
+    vec4 mv = viewMatrix * vec4(center, 1.0) + vec4(q.x, q.y, q.z, 0.0);
     gl_Position = projectionMatrix * mv;
 
     float twinkle = 0.72 + 0.28 * sin(uTime * 2.2 + aPhase * 6.2831);
@@ -87,7 +97,7 @@ const fragmentShader = /* glsl */ `
  * 可散开成星云并重组为新布局（跨年变形）。
  */
 export class Sculpture {
-  constructor(scene, { count, layout, pixelRatio = 1, rippleUniforms } = {}) {
+  constructor(scene, { count, layout, pixelRatio = 1, rippleUniforms, centerY = 5 } = {}) {
     this.count = count;
     this.year = 0;
     this.pending = null;
@@ -112,6 +122,7 @@ export class Sculpture {
       uMorph: { value: 0 },
       uSize: { value: 28 },
       uPixelRatio: { value: pixelRatio },
+      uCenterY: { value: centerY },
       uColor0: { value: new THREE.Vector3(1, 1, 1) },
       uColor1: { value: new THREE.Vector3(1, 1, 1) },
       uColor2: { value: new THREE.Vector3(1, 1, 1) },

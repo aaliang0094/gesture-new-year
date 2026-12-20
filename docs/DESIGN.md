@@ -13,7 +13,7 @@
 - 雪山、极光夜空、镜面湖，中央是粒子年份大字（今年 → 明年）；
 - 点击天空放烟花、点击湖面起涟漪、点击雕塑弹开粒子、点击流星触发「流星许愿」；
 - 一键「跨年」：3-2-1 倒数 → 2026 散成星云重组成 2027 → 开场礼炮 → 「2027」造型烟花 → 压轴大礼花 → 愿望语定格夜空；
-- 可编辑标题、愿望语、署名（只存本地 localStorage），愿望语同时出现在湖面粒子文字与夜空定格文字；
+- 可编辑标题、愿望语、署名（只存本地 localStorage），愿望语以夜空定格文字呈现（保存时绽放文字烟花）；
 - 三套主题配色平滑切换；Web Audio 实时合成音效与《Auld Lang Syne》八音盒背景音乐；
 - 纯前端静态页，GitHub Actions 自动部署 GitHub Pages。
 
@@ -32,8 +32,8 @@
   ├─ 开场：星尘汇聚成「2026」+ 镜头推近 + 湖面涟漪（约 3.2s，任意点击/按键跳过）
   ├─ 默认：2026 粒子雕塑居中，相机缓慢环绕；顶部「距 2027 还有 X 天 HH:MM:SS」
   ├─ 点击雕塑 → 粒子弹开 + 涟漪；点击湖面 → 涟漪；点击天空 → 烟花；点击流星 → 三连许愿烟花
-  ├─ 点击「跨年」→ 3-2-1 倒数 → 2026 散开 → 2027 聚拢 → 钟声 + 整场演出（约 12s）
-  ├─ 点击「愿望」→ 编辑标题 / 愿望语 / 署名 → 保存并绽放（湖面文字重排 + 文字烟花）
+  ├─ 点击「跨年」→ 3-2-1 倒数 → 2026 散开 → 2027 聚拢 → 钟声 + 整场演出（约 12s；再次点击会先回到 2026 再演一遍）
+  ├─ 点击「愿望」→ 编辑标题 / 愿望语 / 署名 → 保存并绽放（夜空定格文字重建 + 文字烟花）
   ├─ 「散开 / 聚拢」切换年份粒子的星云形态；主题色块切换三套配色；音乐开关；暂停旋转；隐藏界面
   └─ 无 WebGL2 → 显示错误提示遮罩
 ```
@@ -74,7 +74,7 @@ src/
 │  ├─ fireworkTarget.js     点击射线 → 雕塑 / 湖面 / 天空目标（纯函数）
 │  ├─ newYearShow.js        跨年演出时间线编排
 │  ├─ skyWish.js            夜空定格愿望文字 + fitFormationScale（纯函数）
-│  ├─ textRaster.js / textLayout.js / textParticles.js   文字点阵采样与湖面粒子文字
+│  ├─ textRaster.js / textLayout.js   文字点阵采样与栅格化（文字烟花与定格文字共用）
 │  ├─ smoke.js              爆炸轻烟
 │  ├─ snow.js / dust.js / bokeh.js / shootingStar.js     雪、星尘、光斑、流星
 ├─ interaction/pointerControls.js        拖拽旋转 / 滚轮缩放 / 双指 / 双击复位 / 点击判定
@@ -86,7 +86,8 @@ src/
 ### 3.2 主循环与渲染
 
 - `Engine` 维护 `updatables`，每帧 `update(dt, time)` 后 `composer.render()`；`dt` 上限 0.05s。
-- 每帧顺序：ripples → lake → backdrop → mountains → dust → bokeh → snow → shootingStars → smoke → fireworks → sculpture → skyWish → textParticles → controls → 主题过渡 → 演出/氛围烟花。
+- 每帧顺序：ripples → lake → backdrop → mountains → dust → bokeh → snow → shootingStars → smoke → fireworks → sculpture → skyWish → controls → 主题过渡 → 演出/氛围烟花。
+- 年份雕塑在顶点着色器里做公告板（相对雕塑中心的位置放进相机坐标系），相机转到任意角度都能正面看清年份；点击判定按相机的右/上基向量构造同一平面（`pickTarget` 的 `sculptureFrame`）。
 - 泛光 `UnrealBloomPass(res, 0.55, 0.45, 0.55)`；画质预设里 `bloomScale` 固定 1.0（低分辨率 mip 会把亮点放大成方块）。
 - 页面隐藏时暂停渲染并挂起音频。
 
@@ -152,6 +153,6 @@ src/
 
 ## 6. 已知限制 / 后续
 
-- 相机自动环绕时，固定在世界的湖面文字与夜空文字会随视角偏移；可在演出期间暂停自动旋转或改为跟随相机。
+- 相机自动环绕时，固定在世界的夜空定格文字会随视角偏移；可在演出期间暂停自动旋转或改为跟随相机。
 - 移动端真机与性能自动降档尚未实测。
 - 竖屏视频录制导出未实现。

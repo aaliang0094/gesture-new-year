@@ -2,9 +2,22 @@ import { LAKE_BOUNDS, SCULPTURE_BOUNDS } from '../config/constants.js';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
+/** 默认判定平面：雕塑正对 +Z 相机（center / right / up / halfW / halfH） */
+const DEFAULT_SCULPTURE_FRAME = {
+  center: {
+    x: (SCULPTURE_BOUNDS.minX + SCULPTURE_BOUNDS.maxX) / 2,
+    y: (SCULPTURE_BOUNDS.minY + SCULPTURE_BOUNDS.maxY) / 2,
+    z: 0,
+  },
+  right: { x: 1, y: 0, z: 0 },
+  up: { x: 0, y: 1, z: 0 },
+  halfW: (SCULPTURE_BOUNDS.maxX - SCULPTURE_BOUNDS.minX) / 2,
+  halfH: (SCULPTURE_BOUNDS.maxY - SCULPTURE_BOUNDS.minY) / 2,
+};
+
 /**
  * 点击射线 → 交互目标（纯函数，可单测）
- * 1) 命中年份雕塑包围盒（与 z=0 平面求交）→ sculpture：粒子被弹开
+ * 1) 命中年份雕塑的公告板平面（默认正对 +Z，可传相机基向量）→ sculpture：粒子被弹开
  * 2) 与湖面 y=0 相交且落在圆形湖面内 → lake：水波涟漪
  * 3) 其余 → sky：沿射线取视距处的点并夹到烟花舞台范围，烟花在点击处绽放
  *
@@ -13,7 +26,7 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
  */
 export function pickTarget(origin, dir, opts = {}) {
   const {
-    sculpture = SCULPTURE_BOUNDS,
+    sculptureFrame = DEFAULT_SCULPTURE_FRAME,
     lakeRadius = LAKE_BOUNDS.radius,
     skyHalfW = 8,
     skyMinY = 7.2,
@@ -23,14 +36,25 @@ export function pickTarget(origin, dir, opts = {}) {
     skyDist = 22,
   } = opts;
 
-  // 1) 雕塑
-  if (Math.abs(dir.z) > 1e-6) {
-    const t = -origin.z / dir.z;
-    if (t > 0.01) {
-      const x = origin.x + dir.x * t;
-      const y = origin.y + dir.y * t;
-      if (x >= sculpture.minX && x <= sculpture.maxX && y >= sculpture.minY && y <= sculpture.maxY) {
-        return { kind: 'sculpture', point: { x, y, z: 0 } };
+  // 1) 雕塑：公告板平面 = center + right * x + up * y
+  {
+    const { center, right, up, halfW, halfH } = sculptureFrame;
+    const nx = right.y * up.z - right.z * up.y;
+    const ny = right.z * up.x - right.x * up.z;
+    const nz = right.x * up.y - right.y * up.x;
+    const denom = dir.x * nx + dir.y * ny + dir.z * nz;
+    if (Math.abs(denom) > 1e-6) {
+      const t =
+        ((center.x - origin.x) * nx + (center.y - origin.y) * ny + (center.z - origin.z) * nz) / denom;
+      if (t > 0.01) {
+        const px = origin.x + dir.x * t - center.x;
+        const py = origin.y + dir.y * t - center.y;
+        const pz = origin.z + dir.z * t - center.z;
+        const dx = px * right.x + py * right.y + pz * right.z;
+        const dy = px * up.x + py * up.y + pz * up.z;
+        if (Math.abs(dx) <= halfW && Math.abs(dy) <= halfH) {
+          return { kind: 'sculpture', point: { x: origin.x + dir.x * t, y: origin.y + dir.y * t, z: origin.z + dir.z * t } };
+        }
       }
     }
   }

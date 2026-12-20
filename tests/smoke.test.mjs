@@ -28,3 +28,15 @@ test('烟花片元着色器保留圆形光带形状且粒子材质双面渲染',
   assert.doesNotMatch(src, /gl_FragColor = vec4\(0\.05, 1\.0, 0\.2, 1\.0\)/);
   assert.match(src, /if \(d > 1\.0\) discard;/);
 });
+
+test('年份雕塑始终面向相机，且不再显示湖面粒子文字', async () => {
+  const sculpture = await readFile(new URL('../src/scene/sculpture.js', import.meta.url), 'utf8');
+  // 回归：公告板变换放在相机坐标系，旋转视角后年份仍可读
+  assert.match(sculpture, /uniform float uCenterY;/);
+  assert.match(sculpture, /viewMatrix \* vec4\(center, 1\.0\) \+ vec4\(q\.x, q\.y, q\.z, 0\.0\)/);
+
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /TextParticles/);
+  // 回归：每次点击跨年都先回到旧年份，保证 2026 → 2027
+  assert.match(main, /sculpture\.snapTo\(prevYear, layoutPrev\)/);
+});

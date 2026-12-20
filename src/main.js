@@ -19,7 +19,6 @@ import { generateYearLayout } from './scene/yearLayout.js';
 import { pickTarget } from './scene/fireworkTarget.js';
 import { soundDelay } from './scene/fireworksMath.js';
 import { rasterizeWishSample } from './scene/textRaster.js';
-import { TextParticles } from './scene/textParticles.js';
 import { PointerControls } from './interaction/pointerControls.js';
 import { Toolbar } from './ui/toolbar.js';
 import { Countdown } from './ui/countdown.js';
@@ -86,7 +85,6 @@ function start() {
   const sound = new SoundEngine();
   const shootingStars = new ShootingStars(engine.scene);
   const smoke = new Smoke(engine.scene);
-  const textParticles = new TextParticles(engine.scene, { pixelRatio: engine.pixelRatio });
 
   // ---------- 粒子年份雕塑：2026 ↔ 2027 ----------
   const makeLayout = (text) => {
@@ -100,6 +98,7 @@ function start() {
     layout: layoutPrev,
     pixelRatio: engine.pixelRatio,
     rippleUniforms: ripples.uniforms,
+    centerY: YEAR_LAYOUT.centerY,
   });
   sculpture.year = prevYear;
 
@@ -147,7 +146,6 @@ function start() {
     wish = sanitizeWish(next);
     brandEl.textContent = wish.greeting;
     document.title = `${wish.greeting} · 愿望烟花`;
-    textParticles.setText(wish.message, wish.from);
     skyWish.setWish(wish);
     return wish;
   };
@@ -187,13 +185,22 @@ function start() {
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, engine.camera);
     const halfW = Math.min(11.5, Math.max(2.6, 7.2 * engine.aspect));
+    // 年份雕塑始终面向相机：按相机的右/上基向量构造判定平面
+    engine.camera.updateMatrixWorld();
+    const ce = engine.camera.matrixWorld.elements;
     const target = pickTarget(raycaster.ray.origin, raycaster.ray.direction, {
-      sculpture: SCULPTURE_BOUNDS,
+      sculptureFrame: {
+        center: { x: 0, y: YEAR_LAYOUT.centerY, z: 0 },
+        right: { x: ce[0], y: ce[1], z: ce[2] },
+        up: { x: ce[4], y: ce[5], z: ce[6] },
+        halfW: SCULPTURE_BOUNDS.maxX,
+        halfH: (SCULPTURE_BOUNDS.maxY - SCULPTURE_BOUNDS.minY) / 2,
+      },
       lakeRadius: LAKE_BOUNDS.radius,
       skyHalfW: halfW,
     });
     if (target.kind === 'sculpture') {
-      ripples.spawn(new THREE.Vector3(target.point.x, target.point.y, 0), 1.35);
+      ripples.spawn(new THREE.Vector3(target.point.x, target.point.y, target.point.z), 1.35);
       sound.playRipple();
     } else if (target.kind === 'lake') {
       ripples.spawn(new THREE.Vector3(target.point.x, 0, target.point.z), 1);
@@ -219,7 +226,6 @@ function start() {
   engine.add(fireworks);
   engine.add(sculpture);
   engine.add({ update: (dt, time) => skyWish.update(dt, time, engine.camera) });
-  engine.add({ update: (dt, time) => textParticles.update(dt, time, engine.camera) });
   engine.add(controls);
 
   // ---------- 主题状态与平滑过渡 ----------
@@ -240,7 +246,6 @@ function start() {
     lake.setTheme(theme);
     mountains.setTheme(theme);
     smoke.setTheme(theme);
-    textParticles.setPalette(theme.palette);
     fireworks.setPalette(theme.palette, theme.star);
     skyWish.setPalette(theme.palette);
     const root = document.documentElement.style;
@@ -302,6 +307,12 @@ function start() {
       return;
     }
     if (sculpture.pending) return;
+
+    // 已跨过年（雕塑显示新年份）时先回到旧年份，保证每次点击都演出 2026 → 2027
+    if (sculpture.year !== prevYear) {
+      sculpture.snapTo(prevYear, layoutPrev);
+      setMode('year');
+    }
 
     const { yearSample } = show.prepare(wish, year);
     const begin = () => {
@@ -512,11 +523,6 @@ function start() {
           sculpture.morphTarget = sculpture.morph;
           sculpture.uniforms.uMorph.value = sculpture.morph;
 
-          if (time < CONVERGE_END + 0.2) {
-            textParticles.progress = 0;
-            textParticles.uniforms.uProgress.value = 0;
-          }
-
           if (!rippleA && time >= CONVERGE_END) {
             rippleA = true;
             ripples.spawn(new THREE.Vector3(0, 0.7, 0), 1);
@@ -550,7 +556,6 @@ function start() {
     fireworks.setViewport(engine.width, engine.height, engine.pixelRatio);
     mountains.setPixelRatio(engine.pixelRatio);
     lake.resize(engine.width, engine.height, engine.pixelRatio);
-    textParticles.setPixelRatio(engine.pixelRatio);
     skyWish.setPixelRatio(engine.pixelRatio);
     controls.setAspect(engine.aspect);
   };
@@ -572,7 +577,6 @@ function start() {
     fireworks,
     show,
     wish: () => wish,
-    textParticles,
     shootingStars,
     controls,
     ripples,
