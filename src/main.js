@@ -198,6 +198,7 @@ function start() {
       },
       lakeRadius: LAKE_BOUNDS.radius,
       skyHalfW: halfW,
+      skyRight: { x: ce[0], y: ce[1], z: ce[2] },
     });
     if (target.kind === 'sculpture') {
       ripples.spawn(new THREE.Vector3(target.point.x, target.point.y, target.point.z), 1.35);

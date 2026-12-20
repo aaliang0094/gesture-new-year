@@ -87,11 +87,11 @@ test('pickTarget：射线命中雕塑 / 湖面 / 天空', () => {
   assert.equal(l.point.y, 0);
   assert.ok(Math.abs(l.point.z - 9) < 1e-9);
 
-  // 向上射线 → 天空，并夹到烟花舞台范围
+  // 向上射线 → 天空，高度夹到可见天空，水平位置沿射线（不再固定夹到湖心附近）
   const k = pickTarget({ x: 0, y: 5, z: 10 }, { x: 0, y: 1, z: 0.1 });
   assert.equal(k.kind, 'sky');
   assert.ok(k.point.y >= 7.2 && k.point.y <= 12.5);
-  assert.ok(k.point.z >= -6 && k.point.z <= 2);
+  assert.ok(k.point.z > 10, `z=${k.point.z}`);
   assert.ok(Math.abs(k.point.x) <= 8);
 });
 
@@ -100,6 +100,24 @@ test('pickTarget 支持自定义舞台范围', () => {
   assert.equal(k.kind, 'sky');
   assert.equal(k.point.x, 2);
   assert.equal(k.point.y, 10);
+});
+
+test('pickTarget 天空目标按相机右向量夹取：转到侧面后点击左上仍在画面左侧绽放', () => {
+  // 相机在 +X 侧看向 -X：相机右向量 (0,0,-1)，屏幕左侧 = 世界 +Z
+  const origin = { x: 18.5, y: 8, z: 0 };
+  const skyRight = { x: 0, y: 0, z: -1 };
+  const left = pickTarget(origin, { x: -1, y: 0.2, z: 0.35 }, { skyRight, skyHalfW: 7.2 });
+  assert.equal(left.kind, 'sky');
+  assert.ok(left.point.z > 5, `左侧点击应落在世界 +Z，z=${left.point.z}`);
+  assert.ok(left.point.y >= 7.2 && left.point.y <= 12.5);
+
+  const right = pickTarget(origin, { x: -1, y: 0.2, z: -0.35 }, { skyRight, skyHalfW: 7.2 });
+  assert.equal(right.kind, 'sky');
+  assert.ok(right.point.z < -5, `右侧点击应落在世界 -Z，z=${right.point.z}`);
+
+  // 横向超出舞台宽度时按相机右向量夹到 ±skyHalfW
+  const far = pickTarget(origin, { x: -1, y: 0.2, z: 0.8 }, { skyRight, skyHalfW: 7.2 });
+  assert.ok(Math.abs(far.point.z - 7.2) < 1e-6, `z=${far.point.z}`);
 });
 
 test('pickTarget 支持朝向相机的公告板雕塑平面', () => {

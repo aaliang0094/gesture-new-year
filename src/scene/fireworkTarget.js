@@ -19,7 +19,7 @@ const DEFAULT_SCULPTURE_FRAME = {
  * 点击射线 → 交互目标（纯函数，可单测）
  * 1) 命中年份雕塑的公告板平面（默认正对 +Z，可传相机基向量）→ sculpture：粒子被弹开
  * 2) 与湖面 y=0 相交且落在圆形湖面内 → lake：水波涟漪
- * 3) 其余 → sky：沿射线取视距处的点并夹到烟花舞台范围，烟花在点击处绽放
+ * 3) 其余 → sky：沿射线取视距处的点，横向按相机右向量夹到舞台宽度、高度夹到可见天空，烟花在点击处绽放
  *
  * @param {{x:number,y:number,z:number}} origin 射线起点（相机位置）
  * @param {{x:number,y:number,z:number}} dir 射线方向
@@ -31,9 +31,8 @@ export function pickTarget(origin, dir, opts = {}) {
     skyHalfW = 8,
     skyMinY = 7.2,
     skyMaxY = 12.5,
-    skyMinZ = -6,
-    skyMaxZ = 2,
     skyDist = 22,
+    skyRight = { x: 1, y: 0, z: 0 },
   } = opts;
 
   // 1) 雕塑：公告板平面 = center + right * x + up * y
@@ -71,10 +70,19 @@ export function pickTarget(origin, dir, opts = {}) {
     }
   }
 
-  // 3) 天空
+  // 3) 天空：横向偏移相对相机视线轴计算，相机转到任意方位都能落在点击的那一侧
   const len = Math.hypot(dir.x, dir.y, dir.z) || 1;
-  const x = clamp(origin.x + (dir.x / len) * skyDist, -skyHalfW, skyHalfW);
-  const y = clamp(origin.y + (dir.y / len) * skyDist, skyMinY, skyMaxY);
-  const z = clamp(origin.z + (dir.z / len) * skyDist, skyMinZ, skyMaxZ);
-  return { kind: 'sky', point: { x, y, z } };
+  const px = origin.x + (dir.x / len) * skyDist;
+  const py = origin.y + (dir.y / len) * skyDist;
+  const pz = origin.z + (dir.z / len) * skyDist;
+  const lateral = (px - origin.x) * skyRight.x + (py - origin.y) * skyRight.y + (pz - origin.z) * skyRight.z;
+  const shift = clamp(lateral, -skyHalfW, skyHalfW) - lateral;
+  return {
+    kind: 'sky',
+    point: {
+      x: px + skyRight.x * shift,
+      y: clamp(py, skyMinY, skyMaxY),
+      z: pz + skyRight.z * shift,
+    },
+  };
 }
