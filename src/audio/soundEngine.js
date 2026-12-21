@@ -78,6 +78,7 @@ export class SoundEngine {
     this.beatCursor = 0;
     this.nextNoteTime = 0;
     this.hidden = false;
+    this.charge = null;
   }
 
   _ensure() {
@@ -230,6 +231,85 @@ export class SoundEngine {
       this._tone({ type: 'sine', freq: base * mul, duration: dur, gain, attack: 0.004 });
     }
     this._noise(0.18, { gain: 0.08, filterType: 'bandpass', freq: 1800, q: 0.8, attack: 0.004 });
+  }
+
+  // ---------- 互动玩法音效 ----------
+
+  /** 长按蓄力开始：持续上滑音 */
+  startCharge() {
+    if (!this._ensure() || this.hidden) return;
+    this.stopCharge(false);
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(180, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.075, t0 + 0.12);
+    osc.connect(g).connect(this.sfxGain);
+    osc.start(t0);
+    this.charge = { osc, gain: g };
+  }
+
+  /** 蓄力进度 0..1 → 音高与音量上滑 */
+  setCharge(power) {
+    if (!this.charge || !this.ctx) return;
+    const p = Math.min(1, Math.max(0, Number(power) || 0));
+    const now = this.ctx.currentTime;
+    this.charge.osc.frequency.setTargetAtTime(180 + p * 920, now, 0.04);
+    this.charge.gain.gain.setTargetAtTime(0.06 + p * 0.05, now, 0.05);
+  }
+
+  /** 结束蓄力：fired 为 true 时追加发射短音，否则只淡出 */
+  stopCharge(fired = true) {
+    const ch = this.charge;
+    if (!ch || !this.ctx) return;
+    this.charge = null;
+    const now = this.ctx.currentTime;
+    ch.gain.gain.cancelScheduledValues(now);
+    ch.gain.gain.setTargetAtTime(0.0001, now, 0.025);
+    ch.osc.stop(now + 0.16);
+    if (fired) {
+      this._tone({ type: 'sine', freq: 96, freqEnd: 44, duration: 0.22, gain: 0.2, attack: 0.006 });
+      this._noise(0.25, { gain: 0.14, filterType: 'lowpass', freq: 1400, freqEnd: 260, q: 0.7, attack: 0.006 });
+    }
+  }
+
+  /** 新年签风铃：明亮上行琶音 */
+  playFortune() {
+    if (!this._ensure() || this.hidden) return;
+    const notes = [72, 76, 79, 84];
+    notes.forEach((midi, i) => {
+      this._tone({ type: 'sine', freq: midiToFreq(midi), duration: 0.9, gain: 0.12, when: i * 0.09, attack: 0.004 });
+      this._tone({ type: 'triangle', freq: midiToFreq(midi + 12), duration: 0.5, gain: 0.035, when: i * 0.09, attack: 0.004 });
+    });
+    this._noise(0.06, { gain: 0.04, filterType: 'highpass', freq: 5200, q: 0.6, attack: 0.002, when: 0.27 });
+  }
+
+  /** 天灯升空：轻柔两音钟 */
+  playLantern() {
+    if (!this._ensure() || this.hidden) return;
+    this._tone({ type: 'sine', freq: 523.25, duration: 0.55, gain: 0.08, attack: 0.02 });
+    this._tone({ type: 'sine', freq: 783.99, duration: 0.75, gain: 0.065, when: 0.12, attack: 0.02 });
+    this._noise(0.5, { gain: 0.03, filterType: 'bandpass', freq: 2400, q: 0.8, attack: 0.1 });
+  }
+
+  /** 盲盒开启：普通短促爆音 / 稀有双音 / 传说上行琶音 */
+  playBox(rarity = 'common') {
+    if (!this._ensure() || this.hidden) return;
+    this._noise(0.14, { gain: 0.1, filterType: 'bandpass', freq: 1600, freqEnd: 600, q: 1.1, attack: 0.004 });
+    if (rarity === 'rare') {
+      this._tone({ type: 'sine', freq: 659.25, duration: 0.45, gain: 0.1, attack: 0.005, when: 0.05 });
+      this._tone({ type: 'sine', freq: 987.77, duration: 0.6, gain: 0.09, attack: 0.005, when: 0.16 });
+    } else if (rarity === 'ssr') {
+      [60, 64, 67, 72, 76].forEach((midi, i) => {
+        this._tone({ type: 'sine', freq: midiToFreq(midi), duration: 0.8, gain: 0.11, attack: 0.004, when: 0.05 + i * 0.08 });
+      });
+      this._noise(0.4, { gain: 0.05, filterType: 'highpass', freq: 4200, q: 0.7, attack: 0.01, when: 0.3 });
+    } else {
+      this._tone({ type: 'sine', freq: 440, duration: 0.22, gain: 0.09, attack: 0.004, when: 0.03 });
+    }
   }
 
   // ---------- 背景音乐 ----------

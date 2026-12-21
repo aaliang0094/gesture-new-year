@@ -88,3 +88,50 @@ test('烟花湖面倒影回归', async () => {
   assert.match(main, /new FireworksReflection\(/);
   assert.match(main, /reflection\.render\(engine\.renderer, engine\.scene, engine\.camera\)/);
 });
+
+test('第一梯队互动玩法集成回归', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  for (const id of [
+    'btn-lantern',
+    'btn-box',
+    'btn-fortune',
+    'lantern-modal',
+    'lantern-list',
+    'box-modal',
+    'box-grid',
+    'fortune-modal',
+    'fortune-keyword',
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`), `缺少 #${id}`);
+  }
+
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /new ChargeFireworks\(/);
+  assert.match(main, /launchAt\(point, chargedStyle\(power\), \{ scale: chargeScale\(power\) \}\)/);
+  assert.match(main, /canClick: \(\) => !charge\.blocksClick/);
+  assert.match(main, /new WishLanterns\(/);
+  assert.match(main, /new LanternPanel\(/);
+  assert.match(main, /new BoxPanel\(/);
+  assert.match(main, /new FortunePanel\(/);
+  // 长按蓄力不触发普通点击
+  const controls = await readFile(new URL('../src/interaction/pointerControls.js', import.meta.url), 'utf8');
+  assert.match(controls, /canClick/);
+
+  // 新增花型（盲盒稀有 / 传说款）与规模倍率支持
+  const fw = await readFile(new URL('../src/scene/fireworks.js', import.meta.url), 'utf8');
+  assert.match(fw, /_burstHeart\(x, y, z\)/);
+  assert.match(fw, /_burstRainbow\(x, y, z\)/);
+  assert.match(fw, /_burstGolden\(x, y, z\)/);
+  assert.match(fw, /launchAt\(target, style = null, \{ scale = 1 \} = \{\}\)/);
+
+  // 天灯挂 layer 1 参与湖面倒影
+  const lanterns = await readFile(new URL('../src/scene/wishLanterns.js', import.meta.url), 'utf8');
+  assert.match(lanterns, /layers\.enable\(1\)/);
+
+  const toolbar = await readFile(new URL('../src/ui/toolbar.js', import.meta.url), 'utf8');
+  assert.match(toolbar, /onLantern/);
+  const sound = await readFile(new URL('../src/audio/soundEngine.js', import.meta.url), 'utf8');
+  for (const fn of ['startCharge', 'setCharge', 'stopCharge', 'playFortune', 'playLantern', 'playBox']) {
+    assert.match(sound, new RegExp(`${fn}\\(`), `缺少音效 ${fn}`);
+  }
+});

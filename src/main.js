@@ -21,14 +21,25 @@ import { soundDelay } from './scene/fireworksMath.js';
 import { rasterizeWishSample } from './scene/textRaster.js';
 import { PhotoBackground } from './scene/background.js';
 import { FireworksReflection } from './scene/fireworksReflection.js';
+import { WishLanterns } from './scene/wishLanterns.js';
 import auroraBgUrl from './assets/aurora-bg.jpg';
 import { PointerControls } from './interaction/pointerControls.js';
+import { ChargeFireworks } from './interaction/chargeFireworks.js';
+import { chargeScale, chargedStyle } from './interaction/chargeMath.js';
 import { Toolbar } from './ui/toolbar.js';
 import { Countdown } from './ui/countdown.js';
 import { CountdownClock } from './ui/countdownClock.js';
 import { WishPanel } from './ui/wishPanel.js';
+import { LanternPanel } from './ui/lanternPanel.js';
+import { BoxPanel } from './ui/boxPanel.js';
+import { FortunePanel } from './ui/fortunePanel.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { loadWish, saveWish, sanitizeWish } from './storage/wish.js';
+import { loadLanterns, saveLanterns, addLantern, removeLantern } from './storage/lanterns.js';
+import { loadOwned, saveOwned, markOwned } from './storage/collection.js';
+import { loadLastFortune, saveLastFortune } from './storage/fortune.js';
+import { pickBoxItem, boxProgress } from './config/fireworkBox.js';
+import { FORTUNES, drawFortune, sanitizeKeyword } from './config/fortune.js';
 import { THEMES, THEME_ORDER, mixTheme } from './config/themes.js';
 import { YEAR_LAYOUT, QUALITY_PRESETS, pickInitialQuality, SCULPTURE_BOUNDS } from './config/constants.js';
 import { targetYear, previousYear } from './config/year.js';
@@ -135,6 +146,8 @@ function start() {
   // 烟花在湖面的倒影（单独渲染烟花层后按水带翻转叠加）
   const reflection = new FireworksReflection(engine.scene, { pixelRatio: engine.pixelRatio });
   reflection.setViewport(engine.width, engine.height, engine.pixelRatio);
+  // 愿望天灯：从湖面升起，挂 layer 1 供倒影渲染
+  const wishLanterns = new WishLanterns(engine.scene, { pixelRatio: engine.pixelRatio });
 
   // ---------- 愿望：输入 → 湖面粒子文字 + 愿望文字烟花 + 夜空定格 ----------
   const brandEl = document.querySelector('.brand');
@@ -167,11 +180,26 @@ function start() {
   };
   applyWish(wish);
 
-  const saveAndApplyWish = (next, { blossom = false } = {}) => {
+  // ---------- 愿望天灯与许愿墙 ----------
+  let lanternList = loadLanterns();
+  let lanternPanel = null;
+  const recordLantern = (item) => {
+    lanternList = addLantern(lanternList, { message: item.message, from: item.from });
+    saveLanterns(lanternList);
+    wishLanterns.release({ message: item.message, from: item.from });
+    lanternPanel?.setList(lanternList);
+    sound.playLantern();
+  };
+
+  const saveAndApplyWish = (next, { blossom = false, lantern = true } = {}) => {
     applyWish(next);
     saveWish(wish);
     wishPanel.setValue(wish);
-    if (blossom) launchWishFirework();
+    if (blossom) {
+      launchWishFirework();
+      // 保存愿望时同步放飞一盏天灯并记录到许愿墙（恢复默认不记录）
+      if (lantern) recordLantern(wish);
+    }
   };
 
   // ---------- 点击交互 ----------
@@ -225,7 +253,38 @@ function start() {
     }
   };
 
-  const controls = new PointerControls(canvas, engine.camera, { onClick: handleClick });
+  /** 长按蓄力松手：把屏幕位置换算成天空舞台点（不判定雕塑，直接按天空夹取） */
+  const pickSkyPoint = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, engine.camera);
+    const halfW = Math.min(11.5, Math.max(2.6, 7.2 * engine.aspect));
+    engine.camera.updateMatrixWorld();
+    const ce = engine.camera.matrixWorld.elements;
+    const target = pickTarget(raycaster.ray.origin, raycaster.ray.direction, {
+      sculptureFrame: null,
+      lakeRadius: 0,
+      skyHalfW: halfW,
+      skyRight: { x: ce[0], y: ce[1], z: ce[2] },
+    });
+    return target.point;
+  };
+
+  const charge = new ChargeFireworks(canvas, {
+    onStart: () => sound.startCharge(),
+    onProgress: (power) => sound.setCharge(power),
+    onRelease: ({ clientX, clientY, power }) => {
+      sound.stopCharge(true);
+      const point = pickSkyPoint(clientX, clientY);
+      fireworks.launchAt(point, chargedStyle(power), { scale: chargeScale(power) });
+    },
+    onCancel: () => sound.stopCharge(false),
+  });
+
+  const controls = new PointerControls(canvas, engine.camera, {
+    onClick: handleClick,
+    canClick: () => !charge.blocksClick,
+  });
   controls.setAspect(engine.aspect);
 
   engine.add(ripples);
@@ -238,6 +297,7 @@ function start() {
   engine.add(shootingStars);
   engine.add(smoke);
   engine.add(fireworks);
+  engine.add(wishLanterns);
   engine.add(sculpture);
   engine.add({ update: (dt, time) => skyWish.update(dt, time, engine.camera) });
   engine.add(controls);
@@ -271,6 +331,7 @@ function start() {
     smoke.setTheme(theme);
     fireworks.setPalette(theme.palette, theme.star);
     skyWish.setPalette(theme.palette);
+    wishLanterns.setTheme(theme);
     background.setTheme(theme);
     const root = document.documentElement.style;
     root.setProperty('--accent', theme.accent);
@@ -471,8 +532,78 @@ function start() {
 
   const wishPanel = new WishPanel({
     initial: wish,
-    onSave: (next) => saveAndApplyWish(next, { blossom: true }),
+    onSave: (next, meta) => saveAndApplyWish(next, { blossom: true, lantern: !meta?.reset }),
   });
+
+  // ---------- 愿望天灯面板（许愿墙） ----------
+  lanternPanel = new LanternPanel({
+    list: lanternList,
+    onReleaseCurrent: () => recordLantern(wish),
+    onRerelease: (item) => {
+      wishLanterns.release({ message: item.message, from: item.from });
+      sound.playLantern();
+    },
+    onRemove: (id) => {
+      lanternList = removeLantern(lanternList, id);
+      saveLanterns(lanternList);
+      lanternPanel?.setList(lanternList);
+    },
+  });
+
+  // ---------- 烟花盲盒与图鉴 ----------
+  let boxOwned = loadOwned();
+  let boxPanel = null;
+  const launchBoxItem = (item) => {
+    const point = { x: (Math.random() - 0.5) * 4, y: 9.2 + Math.random() * 1.4, z: -1.5 };
+    fireworks.launchAt(point, item.style);
+    sound.playBox(item.rarity);
+  };
+  const triggerBoxFinale = () => {
+    const showcase = ['heart', 'rainbow', 'golden', 'grand', 'rainbow', 'golden'];
+    showcase.forEach((style, i) => {
+      setTimeout(() => {
+        const side = i % 2 ? 1 : -1;
+        fireworks.launchAt({ x: side * (1.5 + (i % 3) * 1.2), y: 8.6 + (i % 3) * 1.1, z: -1.5 }, style);
+      }, 500 + i * 520);
+    });
+  };
+  const drawBox = () => {
+    const item = pickBoxItem();
+    const isNew = !boxOwned.includes(item.id);
+    if (isNew) {
+      boxOwned = markOwned(boxOwned, item.id);
+      saveOwned(boxOwned);
+    }
+    boxPanel?.setOwned(boxOwned);
+    launchBoxItem(item);
+    const complete = boxProgress(boxOwned).complete;
+    if (isNew && complete) triggerBoxFinale();
+    return { item, isNew, owned: boxOwned, complete };
+  };
+  boxPanel = new BoxPanel({ owned: boxOwned, onDraw: drawBox });
+
+  // ---------- 新年签与关键词烟花 ----------
+  const lastFortuneRecord = loadLastFortune();
+  let lastFortune = FORTUNES.find((f) => f.id === lastFortuneRecord?.id) || null;
+  let fortunePanel = null;
+  const launchFortuneFirework = (fortune) => {
+    try {
+      const sample = rasterizeWishSample(fortune.phrase, '');
+      if (sample && sample.count > 0) fireworks.launchText(sample);
+    } catch (err) {
+      console.warn('签文点阵生成失败：', err);
+    }
+    sound.playFortune();
+  };
+  const runFortuneDraw = (keyword = '') => {
+    const cleaned = sanitizeKeyword(keyword);
+    const fortune = drawFortune({ keyword: cleaned, excludeId: lastFortune?.id ?? null });
+    lastFortune = fortune;
+    saveLastFortune({ id: fortune.id, keyword: cleaned, at: Date.now() });
+    launchFortuneFirework(fortune);
+    return fortune;
+  };
+  fortunePanel = new FortunePanel({ last: lastFortune, onDraw: runFortuneDraw });
 
   // ---------- 白天 / 黑夜（背景亮度） ----------
   const DAY_KEY = 'newyear-daylight';
@@ -495,12 +626,27 @@ function start() {
   };
   background.setDaylight(daylight);
 
+  // 四个弹窗互斥：打开一个前先关闭其余弹窗，避免层叠遮挡与快捷键误触
+  const closePanels = (except = null) => {
+    if (except !== wishPanel) wishPanel.close();
+    if (except !== lanternPanel) lanternPanel.close();
+    if (except !== boxPanel) boxPanel.close();
+    if (except !== fortunePanel) fortunePanel.close();
+  };
+  const togglePanel = (panel) => {
+    closePanels(panel);
+    panel.toggle();
+  };
+
   const toolbar = new Toolbar({
     initialTheme: themeCurrent.id,
     onMode: setMode,
     onTheme: setTheme,
     onCross: handleCrossYear,
-    onWish: () => wishPanel.toggle(),
+    onWish: () => togglePanel(wishPanel),
+    onLantern: () => togglePanel(lanternPanel),
+    onBox: () => togglePanel(boxPanel),
+    onFortune: () => togglePanel(fortunePanel),
     onMusic: handleMusic,
     onDaylight: handleDaylight,
     onRotate: (on) => {
@@ -608,6 +754,7 @@ function start() {
     mountains.setPixelRatio(engine.pixelRatio);
     lake.resize(engine.width, engine.height, engine.pixelRatio);
     skyWish.setPixelRatio(engine.pixelRatio);
+    wishLanterns.setPixelRatio(engine.pixelRatio);
     controls.setAspect(engine.aspect);
     background.setViewport(engine.width, engine.height);
   };
@@ -641,6 +788,14 @@ function start() {
     countdown,
     countdownClock,
     wishPanel,
+    lanternPanel,
+    lanternList: () => lanternList,
+    wishLanterns,
+    boxPanel,
+    box: { owned: () => boxOwned, draw: drawBox },
+    fortunePanel,
+    fortune: { draw: runFortuneDraw, last: () => lastFortune },
+    charge,
     intro,
     handleCrossYear,
     launchWishFirework,

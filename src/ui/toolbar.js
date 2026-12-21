@@ -4,7 +4,7 @@ import { THEMES, THEME_ORDER } from '../config/themes.js';
  * 工具栏、主题色块与键盘快捷键
  */
 export class Toolbar {
-  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, onRotate, initialTheme }) {
+  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, onRotate, onLantern, onBox, onFortune, initialTheme }) {
     this.onTheme = onTheme;
     this.onCross = onCross;
     this.onWish = onWish;
@@ -12,6 +12,9 @@ export class Toolbar {
     this.onMusic = onMusic;
     this.onDaylight = onDaylight;
     this.onRotate = onRotate;
+    this.onLantern = onLantern;
+    this.onBox = onBox;
+    this.onFortune = onFortune;
     this.musicOn = false;
     this.daylight = false;
     this.rotating = true;
@@ -20,6 +23,9 @@ export class Toolbar {
 
     this.btnCross = document.getElementById('btn-cross');
     this.btnWish = document.getElementById('btn-wish');
+    this.btnLantern = document.getElementById('btn-lantern');
+    this.btnBox = document.getElementById('btn-box');
+    this.btnFortune = document.getElementById('btn-fortune');
     this.btnMode = document.getElementById('btn-mode');
     this.btnMusic = document.getElementById('btn-music');
     this.btnDay = document.getElementById('btn-day');
@@ -54,6 +60,9 @@ export class Toolbar {
   _bind() {
     this.btnCross.addEventListener('click', () => this.onCross?.());
     this.btnWish.addEventListener('click', () => this.onWish?.());
+    this.btnLantern?.addEventListener('click', () => this.onLantern?.());
+    this.btnBox?.addEventListener('click', () => this.onBox?.());
+    this.btnFortune?.addEventListener('click', () => this.onFortune?.());
     this.btnMode.addEventListener('click', () => {
       this.onMode(this.mode === 'year' ? 'scatter' : 'year');
     });
@@ -68,6 +77,8 @@ export class Toolbar {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return;
 
       const k = e.key.toLowerCase();
+      // 弹窗打开时只允许 Esc 关闭，避免在面板背后触发跨年 / 主题等全局快捷键
+      if (k !== 'escape' && document.querySelector('.wish-modal:not(.hidden)')) return;
       if (k === 'x' || k === 't') {
         this.onMode(this.mode === 'year' ? 'scatter' : 'year');
       } else if (k === 'h') {
@@ -78,6 +89,12 @@ export class Toolbar {
         this.onDaylight?.();
       } else if (k === 'b') {
         this.onWish?.();
+      } else if (k === 'l') {
+        this.onLantern?.();
+      } else if (k === 'k') {
+        this.onBox?.();
+      } else if (k === 'j') {
+        this.onFortune?.();
       } else if (k === 'c') {
         this.onCross?.();
       } else if (k === 'escape' && this.uiHidden) {

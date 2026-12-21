@@ -35,8 +35,8 @@ export function pickTarget(origin, dir, opts = {}) {
     skyRight = { x: 1, y: 0, z: 0 },
   } = opts;
 
-  // 1) 雕塑：公告板平面 = center + right * x + up * y
-  {
+  // 1) 雕塑：公告板平面 = center + right * x + up * y（传 null 可跳过，直接按天空判定）
+  if (sculptureFrame) {
     const { center, right, up, halfW, halfH } = sculptureFrame;
     const nx = right.y * up.z - right.z * up.y;
     const ny = right.z * up.x - right.x * up.z;

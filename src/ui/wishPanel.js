@@ -68,7 +68,7 @@ export class WishPanel {
     const defaults = { ...DEFAULT_WISH };
     this._fill(defaults);
     this.value = defaults;
-    this.onSave(defaults);
+    this.onSave(defaults, { reset: true });
   }
 
   _bind() {

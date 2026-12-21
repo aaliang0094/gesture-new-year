@@ -6,11 +6,12 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
  * 鼠标 / 触屏视角控制：拖拽小幅调整视角、滚轮/双指小幅缩放、双击复位
  */
 export class PointerControls {
-  constructor(canvas, camera, { target = new THREE.Vector3(0, 5.6, 0), onClick } = {}) {
+  constructor(canvas, camera, { target = new THREE.Vector3(0, 5.6, 0), onClick, canClick } = {}) {
     this.canvas = canvas;
     this.camera = camera;
     this.target = target;
     this.onClick = onClick || null;
+    this.canClick = canClick || null;
     this.downInfo = null;
 
     this.baseDistance = 18.5;
@@ -83,7 +84,8 @@ export class PointerControls {
         const isClick =
           e.type === 'pointerup' && !this.downInfo.moved && performance.now() - this.downInfo.t < 400;
         this.downInfo = null;
-        if (isClick) this.onClick?.(e.clientX, e.clientY);
+        // 长按蓄力中松手由 ChargeFireworks 负责发射，不再触发普通点击
+        if (isClick && (this.canClick?.() ?? true)) this.onClick?.(e.clientX, e.clientY);
       }
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.lastPinch = 0;
@@ -100,6 +102,10 @@ export class PointerControls {
       this.downInfo = null;
       this.dragging = false;
     };
+    this._onContextMenu = (e) => {
+      e.preventDefault?.();
+      this._onCancelAll();
+    };
 
     c.addEventListener('pointerdown', this._onDown);
     c.addEventListener('pointermove', this._onMove);
@@ -108,7 +114,7 @@ export class PointerControls {
     c.addEventListener('wheel', this._onWheel, { passive: false });
     c.addEventListener('dblclick', this._onDblClick);
     window.addEventListener('blur', this._onCancelAll);
-    c.addEventListener('contextmenu', this._onCancelAll);
+    c.addEventListener('contextmenu', this._onContextMenu);
   }
 
   _pinchDistance() {
@@ -170,6 +176,6 @@ export class PointerControls {
     c.removeEventListener('wheel', this._onWheel);
     c.removeEventListener('dblclick', this._onDblClick);
     window.removeEventListener('blur', this._onCancelAll);
-    c.removeEventListener('contextmenu', this._onCancelAll);
+    c.removeEventListener('contextmenu', this._onContextMenu);
   }
 }

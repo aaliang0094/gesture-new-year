@@ -9,6 +9,14 @@ const FX_MAX = 12;
 export const STYLE_LIST = ['peony', 'ring', 'willow', 'double', 'crackle', 'strobe', 'crossette', 'palm'];
 const AMBIENT_STYLES = ['peony', 'peony', 'ring', 'willow', 'double', 'crackle', 'strobe', 'crossette', 'palm'];
 
+/** HSL → RGB（h 0..1），盲盒七彩款逐粒子上色用 */
+function hslToRgb(h, s, l) {
+  const k = (n) => (n + h * 12) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [f(0), f(8), f(4)];
+}
+
 const vertexShader = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uSize;
@@ -211,6 +219,8 @@ export class Fireworks {
       [2.2, 1.9, 1.1],
     ];
     this.star = [2.6, 2.1, 1.1];
+    // 单发烟花规模倍率（蓄力发射 / 稀有款），爆炸时生效
+    this.burstScale = 1;
 
     // 粒子池数组
     this.positions = new Float32Array(MAX * 3);
@@ -438,10 +448,11 @@ export class Fireworks {
     this._launchRocket({ style, side });
   }
 
-  /** 在指定坐标爆炸（点击天空 / 压轴 / 流星许愿） */
-  launchAt(target, style = null) {
+  /** 在指定坐标爆炸（点击天空 / 压轴 / 流星许愿 / 蓄力发射）；scale 为规模倍率 */
+  launchAt(target, style = null, { scale = 1 } = {}) {
     if (!target) return;
-    this._launchRocket({ style, side: 0, target: { x: target.x, y: target.y, z: target.z ?? 0 } });
+    const safeScale = Number.isFinite(scale) ? Math.min(2.4, Math.max(0.5, scale)) : 1;
+    this._launchRocket({ style, side: 0, target: { x: target.x, y: target.y, z: target.z ?? 0 }, scale: safeScale });
   }
 
   /** 发射一发「照片烟花」（保留接口，本项目未用） */
@@ -534,6 +545,7 @@ export class Fireworks {
       type: isFormation ? payload.type : 'ambient',
       style,
       sample: isFormation ? payload.sample : null,
+      scale: payload?.scale ?? 1,
     });
   }
 
@@ -557,10 +569,11 @@ export class Fireworks {
   }
 
   _emitBurstFx(x, y, z, color, scale = 1) {
+    const s = scale * this.burstScale;
     const flashColor = [1.7 + color[0] * 0.3, 1.6 + color[1] * 0.3, 1.45 + color[2] * 0.3];
-    this._spawnFx(0, x, y, z, flashColor, 2.0 * scale, 0.16, 0.55);
-    this._spawnFx(1, x, y, z, [color[0], color[1], color[2]], 6.4 * scale, 0.44, 0.45);
-    this.smoke?.puff(x, y, z, color, Math.round(10 * scale));
+    this._spawnFx(0, x, y, z, flashColor, 2.0 * s, 0.16, 0.55);
+    this._spawnFx(1, x, y, z, [color[0], color[1], color[2]], 6.4 * s, 0.44, 0.45);
+    this.smoke?.puff(x, y, z, color, Math.round(10 * s));
   }
 
   _updateFx(dt) {
@@ -593,17 +606,22 @@ export class Fireworks {
 
   _sphereBurst(x, y, z, { count, speed, colors, sizeMin, sizeMax, lifeMin, lifeMax, drag = 1.55, gravity = -3.2, fadePow = 1.35, biasUp = 0, kind = P_KIND.normal, trailScale = 1, emberChance = null, shell = 0.22 }) {
     const r = this.rand;
-    for (let i = 0; i < count; i++) {
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const n = Math.min(760, Math.round(count * (0.62 + 0.38 * bs)));
+    const speedMul = 0.78 + 0.22 * bs;
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
+    for (let i = 0; i < n; i++) {
       const u = r() * 2 - 1;
       const phi = r() * TAU;
       const s = Math.sqrt(1 - u * u);
       // 球壳厚薄抖动：大部分接近同一壳速，少数偏离
       const shellR = r() < 0.72 ? 1 - shell * 0.45 * r() : 1 - shell * (0.4 + 0.6 * r());
-      const sp = speed * shellR;
+      const sp = speed * speedMul * shellR;
       const base = colors[Math.floor(r() * colors.length)];
       const k = 1.08 + r() * 0.16;
       const color = [base[0] * k, base[1] * k, base[2] * k];
-      const life = lifeMin + r() * (lifeMax - lifeMin);
+      const life = (lifeMin + r() * (lifeMax - lifeMin)) * lifeMul;
       this._spawn({
         x,
         y,
@@ -613,7 +631,7 @@ export class Fireworks {
         vz: Math.sin(phi) * s * sp,
         color,
         life,
-        size: sizeMin + r() * (sizeMax - sizeMin),
+        size: (sizeMin + r() * (sizeMax - sizeMin)) * sizeMul,
         drag,
         gravity,
         fadePow,
@@ -822,14 +840,19 @@ export class Fireworks {
     const e2z = nx * e1y - ny * e1x;
 
     const rot = r() * TAU;
-    for (let i = 0; i < count; i++) {
-      const a = rot + (i / count) * TAU;
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const n = Math.min(600, Math.round(count * (0.62 + 0.38 * bs)));
+    const speedMul = 0.78 + 0.22 * bs;
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
+    for (let i = 0; i < n; i++) {
+      const a = rot + (i / n) * TAU;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
       const dx = e1x * ca + e2x * sa;
       const dy = e1y * ca + e2y * sa;
       const dz = e1z * ca + e2z * sa;
-      const sp = speed * (0.93 + r() * 0.14);
+      const sp = speed * speedMul * (0.93 + r() * 0.14);
       const base = i % 4 === 0 ? cB : cA;
       const color = [base[0] * 1.15, base[1] * 1.15, base[2] * 1.15];
       this._spawn({
@@ -840,8 +863,8 @@ export class Fireworks {
         vy: dy * sp,
         vz: dz * sp,
         color,
-        life: 1.5 + r() * 0.6,
-        size: 2.3 + r() * 1.3,
+        life: (1.5 + r() * 0.6) * lifeMul,
+        size: (2.3 + r() * 1.3) * sizeMul,
         drag: 1.6,
         gravity: -2.0,
         fadePow: 1.25,
@@ -872,11 +895,16 @@ export class Fireworks {
 
   _crossetteLayer(x, y, z, count, speed, cA, cB) {
     const r = this.rand;
-    for (let i = 0; i < count; i++) {
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const n = Math.min(60, Math.round(count * (0.62 + 0.38 * bs)));
+    const speedMul = 0.78 + 0.22 * bs;
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
+    for (let i = 0; i < n; i++) {
       const u = r() * 2 - 1;
       const phi = r() * TAU;
       const s = Math.sqrt(1 - u * u);
-      const sp = speed * (0.92 + r() * 0.16);
+      const sp = speed * speedMul * (0.92 + r() * 0.16);
       const color = i % 3 === 0 ? this.star : cA;
       this._spawn({
         x,
@@ -886,8 +914,8 @@ export class Fireworks {
         vy: u * sp + 0.4,
         vz: Math.sin(phi) * s * sp,
         color: [color[0] * 1.1, color[1] * 1.1, color[2] * 1.1],
-        life: 2.4,
-        size: 2.6 + r() * 0.7,
+        life: 2.4 * lifeMul,
+        size: (2.6 + r() * 0.7) * sizeMul,
         drag: 2.0,
         gravity: -2.0,
         fadePow: 1.2,
@@ -923,6 +951,9 @@ export class Fireworks {
     const r = this.rand;
     const cA = this._pickColor();
     const gold = this.palette[2];
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
     const branches = 7 + Math.floor(r() * 2);
     const baseAz = r() * TAU;
     for (let b = 0; b < branches; b++) {
@@ -931,10 +962,10 @@ export class Fireworks {
       const dx = Math.cos(az) * Math.cos(el);
       const dy = Math.sin(el);
       const dz = Math.sin(az) * Math.cos(el);
-      const speed = 6.2 + r() * 1.0;
+      const speed = (6.2 + r() * 1.0) * (0.78 + 0.22 * bs);
       const base = b % 2 ? gold : cA;
       const color = [base[0] * 1.12, base[1] * 1.12, base[2] * 1.12];
-      const n = 12 + Math.floor(r() * 5);
+      const n = Math.round((12 + Math.floor(r() * 5)) * (0.62 + 0.38 * bs));
       for (let k = 0; k < n; k++) {
         const j = 0.07;
         const sp = speed * (0.94 + r() * 0.12);
@@ -946,8 +977,8 @@ export class Fireworks {
           vy: (dy + (r() - 0.5) * j) * sp,
           vz: (dz + (r() - 0.5) * j) * sp,
           color,
-          life: 1.7 + r() * 0.8,
-          size: 2.5 + r() * 1.1,
+          life: (1.7 + r() * 0.8) * lifeMul,
+          size: (2.5 + r() * 1.1) * sizeMul,
           drag: 1.05,
           gravity: -3.9,
           fadePow: 1.15,
@@ -1020,6 +1051,173 @@ export class Fireworks {
     return cA;
   }
 
+  /** 心动玫瑰（盲盒稀有款）：相机平面上的心形曲线 + 中心星屑 */
+  _burstHeart(x, y, z) {
+    const r = this.rand;
+    const cA = [2.0, 0.36, 0.55];
+    const cB = [2.1, 0.82, 0.95];
+    let rx = 1;
+    let ry = 0;
+    let rz = 0;
+    let ux = 0;
+    let uy = 1;
+    let uz = 0;
+    if (this.camera) {
+      this.camera.updateMatrixWorld();
+      const e = this.camera.matrixWorld.elements;
+      rx = e[0];
+      ry = e[1];
+      rz = e[2];
+      ux = e[4];
+      uy = e[5];
+      uz = e[6];
+    }
+    const count = 180;
+    const rot = r() * TAU;
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
+    for (let i = 0; i < count; i++) {
+      const t = rot + (i / count) * TAU;
+      // 经典心形参数方程，归一化到半径约 1
+      const hx = (16 * Math.pow(Math.sin(t), 3)) / 17;
+      const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 17;
+      const sp = 8.0 * (0.78 + 0.22 * bs) * (0.94 + r() * 0.12);
+      const color = i % 5 === 0 ? [2.4, 1.9, 2.0] : i % 2 ? cB : cA;
+      this._spawn({
+        x,
+        y,
+        z,
+        vx: (rx * hx + ux * hy) * sp,
+        vy: (ry * hx + uy * hy) * sp + 0.3,
+        vz: (rz * hx + uz * hy) * sp,
+        color,
+        life: (1.5 + r() * 0.7) * lifeMul,
+        size: (2.3 + r() * 1.0) * sizeMul,
+        drag: 1.75,
+        gravity: -1.7,
+        fadePow: 1.2,
+        trailScale: 1.25,
+        emberChance: 0.45,
+      });
+    }
+    this._sphereBurst(x, y, z, {
+      count: 80,
+      speed: 2.2 + r() * 1.2,
+      colors: [cB, [2.3, 1.8, 1.9]],
+      sizeMin: 1.4,
+      sizeMax: 2.4,
+      lifeMin: 1.2,
+      lifeMax: 1.9,
+      drag: 2.0,
+      gravity: -2.0,
+      kind: P_KIND.strobe,
+      trailScale: 0.5,
+    });
+    this._emitBurstFx(x, y, z, cA, 1.05);
+    return cA;
+  }
+
+  /** 七彩祥云（盲盒稀有款）：整球按色相环上色 */
+  _burstRainbow(x, y, z) {
+    const r = this.rand;
+    const count = 440;
+    const bs = Math.max(0.5, Math.min(2.4, this.burstScale));
+    const sizeMul = 0.8 + 0.2 * bs;
+    const lifeMul = 0.85 + 0.15 * bs;
+    for (let i = 0; i < count; i++) {
+      const u = r() * 2 - 1;
+      const phi = r() * TAU;
+      const s = Math.sqrt(1 - u * u);
+      const hue = (i / count + r() * 0.03) % 1;
+      const c = hslToRgb(hue, 1, 0.55);
+      const color = [c[0] * 1.55, c[1] * 1.55, c[2] * 1.55];
+      const shell = r() < 0.7 ? 0.96 + r() * 0.04 : 0.82 + r() * 0.14;
+      const sp = (6.4 + r() * 1.8) * shell * (0.78 + 0.22 * bs);
+      this._spawn({
+        x,
+        y,
+        z,
+        vx: Math.cos(phi) * s * sp,
+        vy: u * sp,
+        vz: Math.sin(phi) * s * sp,
+        color,
+        life: (1.7 + r() * 0.9) * lifeMul,
+        size: (2.3 + r() * 1.1) * sizeMul,
+        drag: 1.55,
+        gravity: -2.4,
+        fadePow: 1.25,
+        trailScale: 1.15,
+        emberChance: 0.3,
+      });
+    }
+    this._sphereBurst(x, y, z, {
+      count: 130,
+      speed: 3.0 + r() * 1.4,
+      colors: [[2.0, 1.95, 2.1], this.star, this.palette[2]],
+      sizeMin: 1.5,
+      sizeMax: 2.5,
+      lifeMin: 1.4,
+      lifeMax: 2.2,
+      drag: 2.0,
+      gravity: -2.0,
+      kind: P_KIND.strobe,
+      trailScale: 0.55,
+    });
+    this._emitBurstFx(x, y, z, [1.7, 1.6, 1.9], 1.1);
+    return [1.7, 1.6, 1.9];
+  }
+
+  /** 金龙献瑞（盲盒传说款）：全金色组合礼花 */
+  _burstGolden(x, y, z) {
+    const r = this.rand;
+    const gold = [1.95, 1.35, 0.42];
+    const deep = [1.55, 0.82, 0.16];
+    const bright = [2.45, 2.05, 1.15];
+    this._sphereBurst(x, y, z, {
+      count: 360,
+      speed: 6.8 + r() * 2.0,
+      colors: [gold, gold, deep, bright],
+      sizeMin: 2.3,
+      sizeMax: 4.0,
+      lifeMin: 1.6,
+      lifeMax: 2.5,
+      trailScale: 1.1,
+    });
+    this._sphereBurst(x, y, z, {
+      count: 260,
+      speed: 4.8 + r() * 1.2,
+      colors: [gold, bright],
+      sizeMin: 2.0,
+      sizeMax: 3.3,
+      lifeMin: 2.4,
+      lifeMax: 3.2,
+      drag: 0.9,
+      gravity: -4.4,
+      fadePow: 0.95,
+      biasUp: 0.6,
+      trailScale: 1.7,
+      emberChance: 0.5,
+    });
+    this._ringBurst(x, y, z, 190, 6.0 + r() * 1.0, gold, bright);
+    this._sphereBurst(x, y, z, {
+      count: 140,
+      speed: 4.2 + r() * 2.6,
+      colors: [[2.2, 2.05, 1.7], bright],
+      sizeMin: 1.4,
+      sizeMax: 2.3,
+      lifeMin: 1.8,
+      lifeMax: 2.6,
+      drag: 1.5,
+      gravity: -2.0,
+      fadePow: 0.9,
+      kind: P_KIND.strobe,
+      trailScale: 0.55,
+    });
+    this._emitBurstFx(x, y, z, gold, 1.35);
+    return gold;
+  }
+
   _explode(x, y, z, style = 'peony') {
     let color;
     if (style === 'ring') color = this._burstRing(x, y, z);
@@ -1029,6 +1227,9 @@ export class Fireworks {
     else if (style === 'strobe') color = this._burstStrobe(x, y, z);
     else if (style === 'crossette') color = this._burstCrossette(x, y, z);
     else if (style === 'palm') color = this._burstPalm(x, y, z);
+    else if (style === 'heart') color = this._burstHeart(x, y, z);
+    else if (style === 'rainbow') color = this._burstRainbow(x, y, z);
+    else if (style === 'golden') color = this._burstGolden(x, y, z);
     else if (style === 'grand') color = this._burstGrand(x, y, z);
     else color = this._burstPeony(x, y, z);
     this.onExplode?.(color || this.star, { x, y, z, style });
@@ -1301,7 +1502,9 @@ export class Fireworks {
         } else if (rk.type === 'text' && rk.sample) {
           this._explodeFormation(rk.tx, rk.ty, rk.tz, rk.sample, 2.2, 4.2, 1.7, true);
         } else {
+          this.burstScale = rk.scale || 1;
           this._explode(rk.tx, rk.ty, rk.tz, rk.style);
+          this.burstScale = 1;
         }
         this.rockets.splice(k, 1);
       }

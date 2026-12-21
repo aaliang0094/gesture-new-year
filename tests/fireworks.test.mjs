@@ -143,3 +143,10 @@ test('pickTarget 支持朝向相机的公告板雕塑平面', () => {
   const above = pickTarget({ x: 10, y: 8, z: 0 }, { x: -1, y: 0, z: 0 }, { sculptureFrame });
   assert.equal(above.kind, 'sky');
 });
+
+test('pickTarget 传 sculptureFrame: null 时跳过雕塑，直接按天空判定', () => {
+  // 正对雕塑中心也会被当作天空舞台点（长按蓄力在雕塑上松手时仍朝天空发射）
+  const k = pickTarget({ x: 0, y: YEAR_LAYOUT.centerY, z: 10 }, { x: 0, y: 0, z: -1 }, { sculptureFrame: null, lakeRadius: 0 });
+  assert.equal(k.kind, 'sky');
+  assert.ok(k.point.y >= 7.2 && k.point.y <= 12.5);
+});
