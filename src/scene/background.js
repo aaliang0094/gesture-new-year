@@ -16,6 +16,9 @@ const fragmentShader = /* glsl */ `
   uniform float uExposure;
   uniform float uSaturation;
   uniform float uTime;
+  uniform float uYaw;
+  uniform float uHfov;
+  uniform float uPhotoAngle;
   uniform vec3 uThemeSky;
   uniform vec3 uThemeA;
   uniform vec3 uThemeB;
@@ -42,20 +45,20 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
-    // cover 适配：按屏幕比例裁切，保持照片比例不变形
-    vec2 scale = uScreenAspect > uImageAspect
-      ? vec2(1.0, uImageAspect / uScreenAspect)
-      : vec2(uScreenAspect / uImageAspect, 1.0);
-    // 轻微放大留出视差与流动扭曲的余量，不露边
-    vec2 base = (vUv - 0.5) * scale * 0.94 + 0.5 + uShift;
+    // 圆柱全景映射：相机在湖面中心原地转向，背景按视角水平平移；
+    // 照片左右镜像平铺，绕一圈 360° 无缝衔接。垂直方向保持 cover 比例。
+    float scaleY = uScreenAspect > uImageAspect ? uImageAspect / uScreenAspect : 1.0;
+    float az = uYaw + (vUv.x - 0.5) * uHfov;
+    float t = az / uPhotoAngle + 0.5;
+    float px = 1.0 - abs(mod(t, 2.0) - 1.0);
+    vec2 base = vec2(px, (vUv.y - 0.5) * scaleY * 0.94 + 0.5) + uShift;
 
-    float t = uTime;
     float skyMask = smoothstep(0.3, 0.6, vUv.y);
 
     // 动态：极光区域轻微流动扭曲，树 / 村庄 / 湖面保持静止
     vec2 st = base;
-    st.x += sin(vUv.y * 11.0 + t * 0.45 + vUv.x * 3.0) * 0.004 * skyMask;
-    st.y += sin(vUv.x * 9.0 - t * 0.3 + vUv.y * 5.0) * 0.0022 * skyMask;
+    st.x += sin(vUv.y * 11.0 + uTime * 0.45 + vUv.x * 3.0) * 0.004 * skyMask;
+    st.y += sin(vUv.x * 9.0 - uTime * 0.3 + vUv.y * 5.0) * 0.0022 * skyMask;
     st = clamp(st, 0.001, 0.999);
 
     vec3 col = texture2D(uMap, st).rgb;
@@ -74,19 +77,19 @@ const fragmentShader = /* glsl */ `
     float k = uThemeMix * clamp(0.3 + sat * 1.3, 0.0, 1.0) * (1.0 - warm * 0.85);
     col = mix(col, themed, clamp(k, 0.0, 1.0));
 
-    // 动态：沿屏幕漂移的竖直光柱叠加在天空，让极光流动、明暗呼吸
-    float n1 = noise2(vec2(vUv.x * 15.0 + t * 0.16, vUv.y * 2.4 + t * 0.05));
-    float n2 = noise2(vec2(vUv.x * 33.0 - t * 0.24, vUv.y * 3.3 + 3.7));
+    // 动态：沿全景坐标漂移的竖直光柱叠加在天空，让极光流动、明暗呼吸（随视角一起转动）
+    float n1 = noise2(vec2(t * 9.0 + uTime * 0.16, vUv.y * 2.4 + uTime * 0.05));
+    float n2 = noise2(vec2(t * 20.0 - uTime * 0.24, vUv.y * 3.3 + 3.7));
     float rays = smoothstep(0.42, 0.85, n1 * 0.62 + n2 * 0.38);
     float band = smoothstep(0.32, 0.55, vUv.y) * smoothstep(1.0, 0.66, vUv.y);
     vec3 glow = mix(uThemeA, uThemeB, smoothstep(0.45, 0.95, vUv.y));
     col += glow * rays * band * (0.12 + 0.22 * L) * (0.55 + 0.45 * uThemeMix);
 
-    // 动态：天空里缓慢闪烁的星点
-    vec2 sg = vec2(vUv.x * uScreenAspect, vUv.y) * 30.0;
+    // 动态：天空里缓慢闪烁的星点（固定在全景坐标上，随视角转动）
+    vec2 sg = vec2(t * 16.0, vUv.y * 10.0);
     vec2 cell = floor(sg);
     float h = hash21(cell);
-    float tw = step(0.88, h) * (0.5 + 0.5 * sin(t * (1.2 + h * 2.6) + h * 40.0));
+    float tw = step(0.88, h) * (0.5 + 0.5 * sin(uTime * (1.2 + h * 2.6) + h * 40.0));
     float spark = tw * smoothstep(0.1, 0.0, length(fract(sg) - 0.5));
     col += vec3(0.85, 0.92, 1.0) * spark * band * 0.5;
 
@@ -99,9 +102,9 @@ const fragmentShader = /* glsl */ `
 `;
 
 /**
- * 照片背景：整屏铺满一张实拍极光照片（cover 适配），
- * 随主题着色（暗部 → 主题夜空色、亮部 → 主题极光色），
- * 极光区域带流动扭曲、漂移光柱与闪烁星点；相机小幅转动时做反向偏移形成 2.5D 视差。
+ * 照片背景：把实拍极光照片映射成绕湖面中心 360° 的圆柱全景（左右镜像平铺无缝衔接），
+ * 相机在湖面中心自动环绕时背景随之旋转；随主题着色（暗部 → 主题夜空色、亮部 → 主题极光色），
+ * 极光区域带流动扭曲、漂移光柱与闪烁星点。
  */
 export class PhotoBackground {
   constructor(scene, url, { exposure = 0.6, saturation = 0.95 } = {}) {
@@ -113,6 +116,9 @@ export class PhotoBackground {
       uExposure: { value: exposure },
       uSaturation: { value: saturation },
       uTime: { value: 0 },
+      uYaw: { value: 0 },
+      uHfov: { value: 1 },
+      uPhotoAngle: { value: 1.2 },
       uThemeSky: { value: new THREE.Vector3(0.003, 0.01, 0.045) },
       uThemeA: { value: new THREE.Vector3(0.07, 0.85, 0.2) },
       uThemeB: { value: new THREE.Vector3(0.07, 0.42, 0.28) },
@@ -149,9 +155,18 @@ export class PhotoBackground {
     this.uniforms.uScreenAspect.value = Math.max(0.01, width / Math.max(1, height));
   }
 
-  /** 相机 yaw / pitch 小幅变化时，背景向相反方向轻移，形成视差 */
-  setParallax(yaw = 0, pitch = 0.12) {
-    this.uniforms.uShift.value.set(-yaw * 0.06, -(pitch - 0.12) * 0.05);
+  /** 相机 yaw 驱动全景水平旋转；pitch 变化时背景轻微上下偏移形成视差 */
+  updateView(camera, yaw = 0, pitch = 0.12) {
+    const u = this.uniforms;
+    const tanV = Math.tan((camera.fov * Math.PI) / 360);
+    const aspect = u.uScreenAspect.value;
+    const hfov = 2 * Math.atan(tanV * aspect);
+    // 照片在屏幕上保持 cover 比例时所占的水平视角宽度；全景每 2 倍该角度镜像重复一次
+    const photoAngle = Math.max(hfov, 2 * Math.atan(tanV * u.uImageAspect.value));
+    u.uYaw.value = yaw;
+    u.uHfov.value = hfov;
+    u.uPhotoAngle.value = photoAngle;
+    u.uShift.value.set(0, -(pitch - 0.12) * 0.05);
   }
 
   setTime(time) {

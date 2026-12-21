@@ -24,8 +24,8 @@ export class PointerControls {
     this.targetYaw = 0;
     this.targetPitch = 0.12;
 
-    // 背景为固定机位的照片：只允许小幅拖动视角，避免与照片透视穿帮
-    this.yawLimit = 0.16;
+    // 视角绕湖面中心（原点）旋转：自动环绕 + 拖拽自由旋转，俯仰角限制在避免穿帮的范围
+    this.autoRotate = true;
     this.minPitch = 0.0;
     this.maxPitch = 0.26;
     this.dragging = false;
@@ -65,7 +65,7 @@ export class PointerControls {
       }
 
       if (this.pointers.size === 1) {
-        this.targetYaw = clamp(this.targetYaw - dx * 0.0055, -this.yawLimit, this.yawLimit);
+        this.targetYaw -= dx * 0.0055;
         this.targetPitch = clamp(this.targetPitch + dy * 0.0042, this.minPitch, this.maxPitch);
       } else if (this.pointers.size === 2) {
         const d = this._pinchDistance();
@@ -129,6 +129,9 @@ export class PointerControls {
   }
 
   update(dt) {
+    if (this.autoRotate && !this.dragging) {
+      this.targetYaw += dt * 0.1;
+    }
     const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
     this.yaw += (this.targetYaw - this.yaw) * k;
     this.pitch += (this.targetPitch - this.pitch) * k;

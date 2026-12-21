@@ -240,7 +240,7 @@ function start() {
   engine.add({
     update: (dt, time) => {
       background.setTime(time);
-      background.setParallax(controls.yaw, controls.pitch);
+      background.updateView(engine.camera, controls.yaw, controls.pitch);
     },
   });
 
@@ -488,6 +488,7 @@ function start() {
     const CONVERGE_END = 2.35;
     let time = 0;
     let done = false;
+    let autoRotateBefore = true;
     let rippleA = false;
     let rippleB = false;
 
@@ -503,12 +504,15 @@ function start() {
       controls.targetYaw = 0;
       controls.targetPitch = 0.12;
       controls.targetDistance = controls.baseDistance;
+      controls.autoRotate = autoRotateBefore;
       document.body.classList.remove('intro');
       window.removeEventListener('pointerdown', finish, true);
       window.removeEventListener('keydown', finish, true);
     };
 
     const begin = () => {
+      autoRotateBefore = controls.autoRotate;
+      controls.autoRotate = false;
       document.body.classList.add('intro');
       sculpture.morph = 1;
       sculpture.morphTarget = 1;

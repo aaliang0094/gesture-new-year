@@ -41,7 +41,7 @@ test('年份雕塑始终面向相机，且不再显示湖面粒子文字', async
   assert.match(main, /sculpture\.snapTo\(prevYear, layoutPrev\)/);
 });
 
-test('照片背景 + 固定机位回归', async () => {
+test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /new PhotoBackground\(/);
   // 照片自带天空 / 雪山 / 湖面：程序化对应部分隐藏
@@ -50,14 +50,16 @@ test('照片背景 + 固定机位回归', async () => {
   assert.match(main, /lake\.reflector\.visible = false/);
 
   const controls = await readFile(new URL('../src/interaction/pointerControls.js', import.meta.url), 'utf8');
-  assert.match(controls, /this\.yawLimit = 0\.16/);
-  assert.doesNotMatch(controls, /autoRotate/);
+  assert.match(controls, /this\.autoRotate = true/);
+  assert.doesNotMatch(controls, /yawLimit/);
 
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /btn-rotate/);
 
   const bg = await readFile(new URL('../src/scene/background.js', import.meta.url), 'utf8');
-  assert.match(bg, /uScreenAspect > uImageAspect/);
+  // 水平方向圆柱全景（随 yaw 旋转、左右镜像平铺无缝）
+  assert.match(bg, /uPhotoAngle/);
+  assert.match(bg, /1\.0 - abs\(mod\(t, 2\.0\) - 1\.0\)/);
   assert.match(bg, /texture\.colorSpace = THREE\.SRGBColorSpace/);
   // 背景随主题着色 + 动态流动
   assert.match(bg, /uThemeMix/);
