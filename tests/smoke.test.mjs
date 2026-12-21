@@ -60,6 +60,7 @@ test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
   const bg = await readFile(new URL('../src/scene/background.js', import.meta.url), 'utf8');
   // 水平方向圆柱全景（随 yaw 旋转、左右镜像平铺无缝）
   assert.match(bg, /uPhotoAngle/);
+  assert.match(bg, /uZoom/);
   assert.match(bg, /1\.0 - abs\(mod\(t, 2\.0\) - 1\.0\)/);
   assert.match(bg, /texture\.colorSpace = THREE\.SRGBColorSpace/);
   // 背景随主题着色 + 动态流动

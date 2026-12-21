@@ -244,7 +244,7 @@ function start() {
   engine.add({
     update: (dt, time) => {
       background.setTime(time, dt);
-      background.updateView(engine.camera, controls.yaw, controls.pitch);
+      background.updateView(engine.camera, controls.yaw, controls.pitch, controls.baseDistance / controls.distance);
       reflection.setTime(time);
       reflection.updateView(background.uniforms, controls.yaw, controls.pitch);
       reflection.render(engine.renderer, engine.scene, engine.camera);

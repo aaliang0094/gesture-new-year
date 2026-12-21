@@ -16,6 +16,7 @@ const fragmentShader = /* glsl */ `
   uniform float uYaw;
   uniform float uHfov;
   uniform float uPhotoAngle;
+  uniform float uZoom;
   uniform float uImageAspect;
   uniform float uScreenAspect;
   uniform float uShiftY;
@@ -26,8 +27,8 @@ const fragmentShader = /* glsl */ `
   void main() {
     // 与背景全景同一套坐标：照片水平坐标 px、垂直坐标 stY（0 底部 → 1 顶部）
     float scaleY = uScreenAspect > uImageAspect ? uImageAspect / uScreenAspect : 1.0;
-    float stY = (vUv.y - 0.5) * scaleY * 0.94 + 0.5 + uShiftY;
-    float az = uYaw + (vUv.x - 0.5) * uHfov;
+    float stY = (vUv.y - 0.5) * scaleY * 0.94 / uZoom + 0.5 + uShiftY;
+    float az = uYaw + (vUv.x - 0.5) * uHfov / uZoom;
     float pt = az / uPhotoAngle + 0.5;
     float px = 1.0 - abs(mod(pt, 2.0) - 1.0);
 
@@ -39,7 +40,7 @@ const fragmentShader = /* glsl */ `
 
     // 水带内：t = 0 远岸（映靠近地平线的天空），t = 1 近岸（映更高处的天空）
     float t = clamp((0.185 - stY) / (0.185 - 0.06), 0.0, 1.0);
-    float shoreY = (0.185 - 0.5 - uShiftY) / (0.94 * scaleY) + 0.5;
+    float shoreY = (0.185 - 0.5 - uShiftY) * uZoom / (0.94 * scaleY) + 0.5;
     float srcY = shoreY + t * uSkySpan + sin(vUv.x * 28.0 + uTime * 1.3) * 0.003;
     vec2 uv = vec2(vUv.x + wob * 1.5, srcY);
 
@@ -85,6 +86,7 @@ export class FireworksReflection {
       uYaw: { value: 0 },
       uHfov: { value: 1 },
       uPhotoAngle: { value: 1.2 },
+      uZoom: { value: 1 },
       uImageAspect: { value: 16 / 9 },
       uScreenAspect: { value: 1 },
       uShiftY: { value: 0 },
@@ -122,6 +124,7 @@ export class FireworksReflection {
     u.uYaw.value = yaw;
     u.uHfov.value = bgUniforms.uHfov.value;
     u.uPhotoAngle.value = bgUniforms.uPhotoAngle.value;
+    u.uZoom.value = bgUniforms.uZoom.value;
     u.uImageAspect.value = bgUniforms.uImageAspect.value;
     u.uScreenAspect.value = bgUniforms.uScreenAspect.value;
     u.uShiftY.value = -(pitch - 0.12) * 0.05;

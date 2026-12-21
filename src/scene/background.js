@@ -19,6 +19,7 @@ const fragmentShader = /* glsl */ `
   uniform float uYaw;
   uniform float uHfov;
   uniform float uPhotoAngle;
+  uniform float uZoom;
   uniform vec3 uThemeSky;
   uniform vec3 uThemeA;
   uniform vec3 uThemeB;
@@ -48,10 +49,11 @@ const fragmentShader = /* glsl */ `
     // 圆柱全景映射：相机在湖面中心原地转向，背景按视角水平平移；
     // 照片左右镜像平铺，绕一圈 360° 无缝衔接。垂直方向保持 cover 比例。
     float scaleY = uScreenAspect > uImageAspect ? uImageAspect / uScreenAspect : 1.0;
-    float az = uYaw + (vUv.x - 0.5) * uHfov;
+    // uZoom 跟随相机推拉（滚轮 / 双指缩放）：放大时背景同步放大，缩小时同步缩小
+    float az = uYaw + (vUv.x - 0.5) * uHfov / uZoom;
     float t = az / uPhotoAngle + 0.5;
     float px = 1.0 - abs(mod(t, 2.0) - 1.0);
-    vec2 base = vec2(px, (vUv.y - 0.5) * scaleY * 0.94 + 0.5) + uShift;
+    vec2 base = vec2(px, (vUv.y - 0.5) * scaleY * 0.94 / uZoom + 0.5) + uShift;
 
     float skyMask = smoothstep(0.3, 0.6, vUv.y);
 
@@ -59,7 +61,6 @@ const fragmentShader = /* glsl */ `
     vec2 st = base;
     st.x += sin(vUv.y * 11.0 + uTime * 0.45 + vUv.x * 3.0) * 0.004 * skyMask;
     st.y += sin(vUv.x * 9.0 - uTime * 0.3 + vUv.y * 5.0) * 0.0022 * skyMask;
-    st = clamp(st, 0.001, 0.999);
 
     vec3 col = texture2D(uMap, st).rgb;
 
@@ -122,6 +123,7 @@ export class PhotoBackground {
       uYaw: { value: 0 },
       uHfov: { value: 1 },
       uPhotoAngle: { value: 1.2 },
+      uZoom: { value: 1 },
       uThemeSky: { value: new THREE.Vector3(0.003, 0.01, 0.045) },
       uThemeA: { value: new THREE.Vector3(0.07, 0.85, 0.2) },
       uThemeB: { value: new THREE.Vector3(0.07, 0.42, 0.28) },
@@ -134,8 +136,9 @@ export class PhotoBackground {
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
     texture.generateMipmaps = false;
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
+    // 缩小时垂直方向会略微超出照片，用镜像平铺无缝衔接
+    texture.wrapS = THREE.MirroredRepeatWrapping;
+    texture.wrapT = THREE.MirroredRepeatWrapping;
     this.texture = texture;
     this.uniforms.uMap.value = texture;
 
@@ -158,8 +161,8 @@ export class PhotoBackground {
     this.uniforms.uScreenAspect.value = Math.max(0.01, width / Math.max(1, height));
   }
 
-  /** 相机 yaw 驱动全景水平旋转；pitch 变化时背景轻微上下偏移形成视差 */
-  updateView(camera, yaw = 0, pitch = 0.12) {
+  /** 相机 yaw 驱动全景水平旋转；pitch 变化时背景轻微上下偏移；zoom 跟随相机推拉同步缩放 */
+  updateView(camera, yaw = 0, pitch = 0.12, zoom = 1) {
     const u = this.uniforms;
     const tanV = Math.tan((camera.fov * Math.PI) / 360);
     const aspect = u.uScreenAspect.value;
@@ -169,6 +172,7 @@ export class PhotoBackground {
     u.uYaw.value = yaw;
     u.uHfov.value = hfov;
     u.uPhotoAngle.value = photoAngle;
+    u.uZoom.value = Math.max(0.5, Math.min(2, zoom));
     u.uShift.value.set(0, -(pitch - 0.12) * 0.05);
   }
 
