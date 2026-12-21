@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TAU, mulberry32 } from '../utils/random.js';
 import { P_KIND, shouldSpawnEmber, splitSchedule } from './fireworksMath.js';
+import { WATERFALL, waterfallEmit, waterfallParticle } from './waterfallConfig.js';
 
 const MAX = 12000;
 const FX_MAX = 12;
@@ -203,14 +204,17 @@ const fxFragment = /* glsl */ `
  * 渲染用 InstancedBufferGeometry：每颗粒子是一条沿速度拉伸的屏幕空间光带。
  */
 export class Fireworks {
-  constructor(scene, { pixelRatio = 1, onLaunch, onExplode, smoke = null } = {}) {
+  constructor(scene, { pixelRatio = 1, onLaunch, onExplode, onWaterfall, smoke = null } = {}) {
     this.onLaunch = onLaunch || null;
     this.onExplode = onExplode || null;
+    this.onWaterfall = onWaterfall || null;
     this.smoke = smoke;
     this.camera = null;
     this.rand = mulberry32(8181);
     this.time = 0;
     this.rockets = [];
+    this.fountains = [];
+    this.waterfalls = [];
     this.palette = [
       [1.6, 1.2, 0.5],
       [0.8, 0.3, 0.2],
@@ -471,6 +475,46 @@ export class Fireworks {
       return;
     }
     this._launchRocket({ type: 'text', sample });
+  }
+
+  /** 湖面烟花喷泉：从水面持续向上喷出金色光丝，最多同时 4 处（超出移除最旧） */
+  launchFountain(target, { duration = 1.9, rate = 90 } = {}) {
+    if (!target) return false;
+    const x = Number.isFinite(target.x) ? target.x : 0;
+    const z = Number.isFinite(target.z) ? target.z : 0;
+    const y = Number.isFinite(target.y) ? Math.max(0, target.y) : 0.08;
+    while (this.fountains.length >= 4) this.fountains.shift();
+    this.fountains.push({
+      x,
+      y,
+      z,
+      t: 0,
+      dur: Number.isFinite(duration) ? Math.max(0.3, duration) : 1.9,
+      acc: 0,
+      rate: Number.isFinite(rate) ? Math.max(10, rate) : 90,
+    });
+    this._spawnFx(0, x, y + 0.12, z, this.palette[2], 1.8, 0.24, 0.5);
+    return true;
+  }
+
+  /** 压轴金色烟花瀑布：从高空横向铺开向下倾泻的粒子幕（同时只存在一道） */
+  launchWaterfall(overrides = {}) {
+    if (this.waterfalls.length > 0) return false;
+    const cfg = { ...WATERFALL };
+    if (overrides && typeof overrides === 'object') {
+      for (const key of Object.keys(WATERFALL)) {
+        const v = overrides[key];
+        if (typeof v === 'number' && Number.isFinite(v)) cfg[key] = v;
+      }
+    }
+    cfg.duration = Math.max(0.1, cfg.duration);
+    cfg.rate = Math.max(0, cfg.rate);
+    cfg.t = 0;
+    cfg.acc = 0;
+    cfg.fxAcc = 0;
+    this.waterfalls.push(cfg);
+    this.onWaterfall?.();
+    return true;
   }
 
   /** 文字造型的爆点：沿相机视线方向、画面正中 */
@@ -1439,10 +1483,109 @@ export class Fireworks {
     }
   }
 
+  // ---------- 湖面喷泉与压轴瀑布发射器 ----------
+
+  _updateFountains(dt) {
+    const r = this.rand;
+    for (let k = this.fountains.length - 1; k >= 0; k--) {
+      const f = this.fountains[k];
+      f.t += dt;
+      const emitDt = Math.min(dt, Math.max(0, f.dur - (f.t - dt)));
+      if (emitDt > 0) {
+        f.acc += emitDt * f.rate;
+        let budget = 40;
+        while (f.acc >= 1 && budget-- > 0) {
+          f.acc -= 1;
+          const roll = r();
+          const base = roll < 0.62 ? this.palette[2] : roll < 0.78 ? this.star : this.palette[0];
+          const bright = 1.05 + r() * 0.15;
+          const jet = r() < 0.72;
+          const vy = jet ? 7.6 + r() * 2.7 : 4.6 + r() * 2.4;
+          const spread = jet ? 0.9 : 1.9;
+          const big = r() < 0.08;
+          this._spawn({
+            x: f.x + (r() - 0.5) * 0.3,
+            y: f.y,
+            z: f.z + (r() - 0.5) * 0.3,
+            vx: (r() - 0.5) * 2 * spread,
+            vy,
+            vz: (r() - 0.5) * 2 * spread,
+            color: [base[0] * bright, base[1] * bright, base[2] * bright],
+            life: 1.6 + r() * 0.8,
+            size: big ? 3.1 : 1.8 + r() * 1.1,
+            drag: 0.9,
+            gravity: -7.5,
+            fadePow: 1.1,
+            trailScale: 1.35 + r() * 0.3,
+            emberChance: 0.3,
+          });
+        }
+        if (f.acc > 1) f.acc = 0; // 低帧率下避免积压一次性喷发
+      }
+      if (f.t >= f.dur) this.fountains.splice(k, 1);
+    }
+  }
+
+  _updateWaterfalls(dt) {
+    const r = this.rand;
+    for (let k = this.waterfalls.length - 1; k >= 0; k--) {
+      const wf = this.waterfalls[k];
+      wf.t += dt;
+      const emitDt = Math.min(dt, Math.max(0, wf.duration - (wf.t - dt)));
+      if (emitDt > 0) {
+        const { count, acc } = waterfallEmit(emitDt, wf.rate, wf.acc, wf.maxPerFrame);
+        wf.acc = acc;
+        for (let i = 0; i < count; i++) {
+          const p = waterfallParticle(r, wf);
+          const base =
+            p.colorKind === 'star' ? this.star : p.colorKind === 'warm' ? this.palette[0] : this.palette[2];
+          this._spawn({
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            vx: p.vx,
+            vy: p.vy,
+            vz: p.vz,
+            color: [base[0] * 1.05, base[1] * 1.05, base[2] * 1.05],
+            life: p.life,
+            size: p.size,
+            drag: wf.drag,
+            gravity: wf.gravity,
+            fadePow: 1.05,
+            trailScale: p.trailScale,
+            emberChance: p.emberChance,
+          });
+        }
+      }
+      // 瀑布顶端的点火闪光，勾勒横向瀑布边缘
+      wf.fxAcc += dt;
+      if (wf.fxAcc >= 0.22 && wf.t <= wf.duration) {
+        wf.fxAcc = 0;
+        const gold = this.palette[2];
+        const fxX = wf.x + (r() - 0.5) * wf.width;
+        this._spawnFx(
+          0,
+          fxX,
+          wf.y,
+          wf.z + (r() - 0.5) * wf.depth,
+          [gold[0] * 1.2, gold[1] * 1.2, gold[2] * 1.2],
+          1.2 + r() * 0.8,
+          0.22,
+          0.5
+        );
+      }
+      if (wf.t >= wf.duration) this.waterfalls.splice(k, 1);
+    }
+  }
+
   update(dt, time) {
     this.time = time;
     this.uniforms.uTime.value = time;
     const rr = this.rand;
+
+    // 湖面喷泉与压轴瀑布：每帧持续向粒子池注入新粒子
+    this._updateFountains(dt);
+    this._updateWaterfalls(dt);
 
     // 火箭升空 + 拖尾
     for (let k = this.rockets.length - 1; k >= 0; k--) {
@@ -1615,6 +1758,8 @@ export class Fireworks {
   }
 
   dispose() {
+    this.fountains = [];
+    this.waterfalls = [];
     this.geometry.dispose();
     this.material.dispose();
     for (const f of this.fx) {

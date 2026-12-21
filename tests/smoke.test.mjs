@@ -153,3 +153,46 @@ test('第一梯队互动玩法集成回归', async () => {
     assert.match(sound, new RegExp(`${fn}\\(`), `缺少音效 ${fn}`);
   }
 });
+
+test('第二阶段互动效果集成回归：湖面喷泉 / 音阶与踩点 / 压轴瀑布', async () => {
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  // 湖面点击判定 → 喷泉 + 多圈涟漪 + 喷泉音效；天空点击播放音高
+  assert.match(main, /new LakePicker\(waterMaskUrl\)/);
+  assert.match(main, /lakePicker\.pick\(clientX, clientY, rect, background\.uniforms\)/);
+  assert.match(main, /waterPointFromRay\(raycaster\.ray\.origin, raycaster\.ray\.direction\)/);
+  assert.match(main, /fireworks\.launchFountain\(point\)/);
+  assert.match(main, /sound\.playFountain\(\)/);
+  assert.match(main, /noteMidiForHeight\(/);
+  assert.match(main, /sound\.playNote\(/);
+  // 音乐踩点：节拍回调 + 演出/隐藏/关闭音乐时跳过 + 音乐期间暂停随机氛围烟花
+  assert.match(main, /beatFireworkPlan\(\{ beat, beatInBar \}\)/);
+  assert.match(main, /sound\.onBeat = /);
+  assert.match(main, /if \(!sound\.musicOn \|\| showState !== 'idle' \|\| document\.hidden\) return;/);
+  assert.match(main, /if \(showState !== 'idle' \|\| document\.hidden \|\| musicOn\) return;/);
+
+  // 烟花发射器：喷泉与瀑布都在粒子池内，自动进入湖面倒影
+  const fw = await readFile(new URL('../src/scene/fireworks.js', import.meta.url), 'utf8');
+  assert.match(fw, /launchFountain\(target/);
+  assert.match(fw, /launchWaterfall\(overrides/);
+  assert.match(fw, /_updateFountains\(dt\)/);
+  assert.match(fw, /_updateWaterfalls\(dt\)/);
+  assert.match(fw, /waterfallEmit\(/);
+  assert.match(fw, /waterfallParticle\(/);
+  assert.match(main, /onWaterfall: \(\) => sound\.playWaterfall\(\)/);
+
+  // 跨年压轴位置同时放出大礼花与金色瀑布
+  const show = await readFile(new URL('../src/scene/newYearShow.js', import.meta.url), 'utf8');
+  assert.match(show, /fw\.launchWaterfall\?\.\(\)/);
+  assert.match(show, /at\(6\.6, \(\) => \{/);
+
+  const sound = await readFile(new URL('../src/audio/soundEngine.js', import.meta.url), 'utf8');
+  for (const fn of ['playNote', 'playFountain', 'playWaterfall']) {
+    assert.match(sound, new RegExp(`${fn}\\(`), `缺少音效 ${fn}`);
+  }
+  assert.match(sound, /this\.onBeat = null/);
+  assert.match(sound, /this\.onBeat\(\{/);
+  assert.match(sound, /session: this\.musicSession/);
+  assert.match(main, /session !== sound\.musicSession/);
+  assert.match(main, /accentStyleIdx/);
+  assert.match(main, /lightStyleIdx/);
+});

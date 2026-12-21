@@ -79,6 +79,8 @@ export class SoundEngine {
     this.nextNoteTime = 0;
     this.hidden = false;
     this.charge = null;
+    this.onBeat = null;
+    this.musicSession = 0;
   }
 
   _ensure() {
@@ -235,6 +237,55 @@ export class SoundEngine {
 
   // ---------- 互动玩法音效 ----------
 
+  /** 烟花音阶音：八音盒感单音（按点击高度映射 MIDI 音高） */
+  playNote(midi, { gain = 0.12, when = 0 } = {}) {
+    if (!this._ensure() || this.hidden) return;
+    const m = Number.isFinite(midi) ? Math.min(108, Math.max(0, midi)) : 69;
+    const freq = midiToFreq(m);
+    this._tone({ type: 'sine', freq, duration: 0.55, gain, when, attack: 0.004 });
+    this._tone({ type: 'sine', freq: freq * 2, duration: 0.3, gain: gain * 0.28, when, attack: 0.003 });
+    this._tone({ type: 'sine', freq: freq * 3.01, duration: 0.18, gain: gain * 0.1, when, attack: 0.002 });
+  }
+
+  /** 湖面喷泉：上冲水花噪声 + 细碎清亮水珠 */
+  playFountain() {
+    if (!this._ensure() || this.hidden) return;
+    const r = 0.92 + Math.random() * 0.16;
+    this._tone({ type: 'sine', freq: 260 * r, freqEnd: 540 * r, duration: 0.3, gain: 0.12, attack: 0.02 });
+    this._noise(1.25, { gain: 0.1, filterType: 'bandpass', freq: 650 * r, freqEnd: 2600 * r, q: 1.1, attack: 0.08 });
+    for (let i = 0; i < 9; i++) {
+      const when = 0.08 + Math.random() * 1.0;
+      this._noise(0.03 + Math.random() * 0.03, {
+        gain: 0.03 + Math.random() * 0.04,
+        filterType: 'highpass',
+        freq: 2600 + Math.random() * 2400,
+        q: 0.6,
+        attack: 0.002,
+        when,
+      });
+    }
+  }
+
+  /** 压轴烟花瀑布：开场轰鸣 + 持续下行的簌簌声与噼啪星光 */
+  playWaterfall() {
+    if (!this._ensure() || this.hidden) return;
+    this._tone({ type: 'sine', freq: 140, freqEnd: 42, duration: 0.9, gain: 0.28, attack: 0.01 });
+    this._noise(0.9, { gain: 0.2, filterType: 'lowpass', freq: 1600, freqEnd: 240, q: 0.7, attack: 0.02 });
+    this._noise(3.2, { gain: 0.15, filterType: 'bandpass', freq: 4200, freqEnd: 1400, q: 0.6, attack: 0.15 });
+    this._noise(2.8, { gain: 0.09, filterType: 'highpass', freq: 5200, q: 0.5, attack: 0.25 });
+    for (let i = 0; i < 42; i++) {
+      const when = 0.08 + Math.random() * 3.0;
+      this._noise(0.025 + Math.random() * 0.03, {
+        gain: 0.035 + Math.random() * 0.055,
+        filterType: 'highpass',
+        freq: 3000 + Math.random() * 3500,
+        q: 0.5,
+        attack: 0.002,
+        when,
+      });
+    }
+  }
+
   /** 长按蓄力开始：持续上滑音 */
   startCharge() {
     if (!this._ensure() || this.hidden) return;
@@ -320,6 +371,7 @@ export class SoundEngine {
     if (ctx.state === 'suspended' && !this.hidden) ctx.resume().catch(() => {});
     if (this.musicOn) return;
     this.musicOn = true;
+    this.musicSession += 1;
     this.beatCursor = 0;
     this.nextNoteTime = ctx.currentTime + 0.15;
     const now = ctx.currentTime;
@@ -333,6 +385,7 @@ export class SoundEngine {
   stopMusic() {
     if (!this.musicOn) return;
     this.musicOn = false;
+    this.musicSession += 1;
     clearInterval(this.musicTimer);
     this.musicTimer = 0;
     if (this.ctx) {
@@ -350,7 +403,7 @@ export class SoundEngine {
       return false;
     }
     this.startMusic();
-    return true;
+    return this.musicOn;
   }
 
   _schedule() {
@@ -371,6 +424,15 @@ export class SoundEngine {
       if (beatInBar === 0) this._schedulePad(chord.pad, when, MUSIC_BEAT * 4);
       if (beatInBar === 0 || beatInBar === 2) this._scheduleBass(chord.bass, when);
       this._scheduleShimmer(when, beatInBar % 2 === 1);
+      if (typeof this.onBeat === 'function') {
+        this.onBeat({
+          beat,
+          bar,
+          beatInBar,
+          delayMs: Math.max(0, (when - ctx.currentTime) * 1000),
+          session: this.musicSession,
+        });
+      }
 
       this.nextNoteTime += MUSIC_BEAT;
       this.beatCursor = (beat + 1) % MUSIC_TOTAL_BEATS;

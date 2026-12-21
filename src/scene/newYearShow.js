@@ -78,8 +78,11 @@ export class NewYearShow {
     ];
     for (const [t0, style, side] of sideBursts) at(t0, () => fw.launch(style, side));
 
-    // 压轴大礼花在夜空正中炸开 → 约 0.73 秒飞行后爆炸 → 火星从爆心迸开、汇聚成愿望语 + 署名 → 定格 1 秒 → 淡出消失
-    at(6.6, () => fw.launchAt(this.center, 'grand'));
+    // 压轴大礼花在夜空正中炸开，同时金色烟花瀑布从高空倾泻 → 约 0.73 秒后火星汇聚成愿望语 + 署名 → 定格 1 秒 → 淡出消失
+    at(6.6, () => {
+      fw.launchAt(this.center, 'grand');
+      fw.launchWaterfall?.();
+    });
     at(7.33, () => this.skyWish?.reveal({ duration: 1.2, hold: 1.0, fade: 0.6 }));
 
     // 定格之后两侧柔和伴放

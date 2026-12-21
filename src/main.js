@@ -19,7 +19,9 @@ import { rasterizeWishSample } from './scene/textRaster.js';
 import { PhotoBackground } from './scene/background.js';
 import { FireworksReflection } from './scene/fireworksReflection.js';
 import { WishLanterns } from './scene/wishLanterns.js';
+import { LakePicker, waterPointFromRay } from './scene/lakePick.js';
 import auroraBgUrl from './assets/aurora-bg.jpg';
+import waterMaskUrl from './assets/aurora-water-mask.png';
 import { PointerControls } from './interaction/pointerControls.js';
 import { ChargeFireworks } from './interaction/chargeFireworks.js';
 import { chargeScale, chargedStyle } from './interaction/chargeMath.js';
@@ -28,6 +30,7 @@ import { Countdown } from './ui/countdown.js';
 import { CountdownClock } from './ui/countdownClock.js';
 import { WishPanel } from './ui/wishPanel.js';
 import { SoundEngine } from './audio/soundEngine.js';
+import { noteMidiForHeight, beatFireworkPlan } from './audio/rhythm.js';
 import { loadWish, saveWish, sanitizeWish } from './storage/wish.js';
 import { loadOwned, saveOwned, markOwned } from './storage/collection.js';
 import { RARITY, pickBoxItem, boxProgress } from './config/fireworkBox.js';
@@ -68,6 +71,8 @@ function start() {
   // 背景：实拍极光照片整屏铺底（cover 适配 + 相机小幅转动视差）
   const background = new PhotoBackground(engine.scene, auroraBgUrl);
   background.setViewport(engine.width, engine.height);
+  // 湖面点击判定：按照片水面蒙版识别点击位置是否在湖面上
+  const lakePicker = new LakePicker(waterMaskUrl);
 
   const ripples = new Ripples(engine.scene);
   const lake = new Lake(engine.scene, {
@@ -107,6 +112,7 @@ function start() {
     pixelRatio: engine.pixelRatio,
     smoke,
     onLaunch: () => sound.playLaunch(),
+    onWaterfall: () => sound.playWaterfall(),
     onExplode: (color, pos) => {
       mountainsRef.flash(color, 0.25);
       const dist = engine.camera.position.distanceTo(new THREE.Vector3(pos.x, pos.y, pos.z));
@@ -215,12 +221,45 @@ function start() {
     return target.point;
   };
 
+  /** 屏幕点击射线与湖面 y=0 平面求交（湖面喷泉的世界坐标落点） */
+  const pickLakeWaterPoint = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, engine.camera);
+    return waterPointFromRay(raycaster.ray.origin, raycaster.ray.direction);
+  };
+
+  /** 湖面烟花喷泉：喷泉粒子 + 多圈涟漪 + 水花音效 */
+  const triggerLakeFountain = (point) => {
+    if (!fireworks.launchFountain(point)) return;
+    ripples.spawn(new THREE.Vector3(point.x, 0.08, point.z), 1.35);
+    sound.unlock();
+    sound.playFountain();
+    const scales = [1.05, 0.82];
+    [0.45, 0.9].forEach((delay, i) => {
+      setTimeout(() => {
+        ripples.spawn(new THREE.Vector3(point.x, 0.08, point.z), scales[i]);
+      }, delay * 1000);
+    });
+  };
+
   const handleClick = (clientX, clientY) => {
     const meteor = shootingStars.pick(clientX, clientY, canvas, engine.camera);
     if (meteor) {
       triggerMeteorWish(meteor);
       return;
     }
+    const rect = canvas.getBoundingClientRect();
+    // 点击照片湖面 → 水面喷泉；其余区域 → 天空烟花（音高随点击高度变化）
+    if (lakePicker.pick(clientX, clientY, rect, background.uniforms)) {
+      const point = pickLakeWaterPoint(clientX, clientY);
+      if (point) {
+        triggerLakeFountain(point);
+        return;
+      }
+    }
+    sound.unlock();
+    sound.playNote(noteMidiForHeight((clientY - rect.top) / rect.height));
     const style = STYLE_LIST[skyStyleIdx++ % STYLE_LIST.length];
     fireworks.launchAt(pickSkyPoint(clientX, clientY), style);
   };
@@ -230,6 +269,9 @@ function start() {
     onProgress: (power) => sound.setCharge(power),
     onRelease: ({ clientX, clientY, power }) => {
       sound.stopCharge(true);
+      const rect = canvas.getBoundingClientRect();
+      sound.unlock();
+      sound.playNote(noteMidiForHeight((clientY - rect.top) / rect.height));
       const point = pickSkyPoint(clientX, clientY);
       fireworks.launchAt(point, chargedStyle(power), { scale: chargeScale(power) });
     },
@@ -396,21 +438,40 @@ function start() {
     stopFirstGestureWatch();
     if (!musicOn && !sound.musicOn) {
       sound.startMusic();
-      musicOn = true;
-      toolbar.setMusic(true);
+      musicOn = sound.musicOn;
+      toolbar.setMusic(musicOn);
     }
   }
   window.addEventListener('pointerdown', onFirstGesture);
   window.addEventListener('keydown', onFirstGesture);
 
-  // ---------- 氛围倒计时 + 氛围烟花 ----------
+  // ---------- 氛围倒计时 + 氛围烟花（音乐播放时改为踩点烟花） ----------
   const countdownClock = new CountdownClock(document.getElementById('clock'));
   countdownClock.start();
+
+  let accentStyleIdx = 0;
+  let lightStyleIdx = 0;
+  const BEAT_LIGHT_STYLES = ['ring', 'strobe', 'crackle', 'double'];
+  sound.onBeat = ({ beat, beatInBar, delayMs, session }) => {
+    const plan = beatFireworkPlan({ beat, beatInBar });
+    if (!plan) return;
+    const wait = Math.max(0, Number.isFinite(delayMs) ? delayMs : 0);
+    setTimeout(() => {
+      // 音乐被关闭 / 重新开启（session 变化）时丢弃旧会话残留的拍点
+      if (session !== undefined && session !== sound.musicSession) return;
+      if (!sound.musicOn || showState !== 'idle' || document.hidden) return;
+      const style =
+        plan.kind === 'accent'
+          ? STYLE_LIST[accentStyleIdx++ % STYLE_LIST.length]
+          : BEAT_LIGHT_STYLES[lightStyleIdx++ % BEAT_LIGHT_STYLES.length];
+      fireworks.launch(style, plan.side);
+    }, wait);
+  };
 
   let ambientTimer = 4.6;
   engine.add({
     update(dt) {
-      if (showState !== 'idle' || document.hidden) return;
+      if (showState !== 'idle' || document.hidden || musicOn) return;
       ambientTimer -= dt;
       if (ambientTimer <= 0) {
         ambientTimer = 6 + Math.random() * 5;
@@ -719,6 +780,8 @@ function start() {
     wishPanel,
     wishLanterns,
     releaseLantern,
+    lakePicker,
+    lakeFountain: triggerLakeFountain,
     box: { owned: () => boxOwned, draw: drawBox },
     fortune: { draw: runFortuneDraw, last: () => lastFortune },
     charge,
