@@ -129,8 +129,12 @@ export class PointerControls {
   }
 
   update(dt) {
+    // 自动环绕按真实时间推进（不受帧率 / dt 上限影响，低帧率设备上也保持同样转速）
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    const realDt = this._lastTick ? Math.min(0.5, (now - this._lastTick) / 1000) : dt;
+    this._lastTick = now;
     if (this.autoRotate && !this.dragging) {
-      this.targetYaw += dt * 0.08;
+      this.targetYaw += realDt * 0.08;
     }
     const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
     this.yaw += (this.targetYaw - this.yaw) * k;

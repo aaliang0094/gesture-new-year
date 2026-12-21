@@ -74,6 +74,8 @@ test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
 test('烟花湖面倒影回归', async () => {
   const fireworks = await readFile(new URL('../src/scene/fireworks.js', import.meta.url), 'utf8');
   assert.match(fireworks, /this\.mesh\.layers\.enable\(1\)/);
+  const meteor = await readFile(new URL('../src/scene/shootingStar.js', import.meta.url), 'utf8');
+  assert.match(meteor, /mesh\.layers\.enable\(1\)/);
 
   const refl = await readFile(new URL('../src/scene/fireworksReflection.js', import.meta.url), 'utf8');
   assert.match(refl, /camera\.layers\.set\(1\)/);

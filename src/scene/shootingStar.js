@@ -65,6 +65,8 @@ export class ShootingStars {
       const mesh = new THREE.Mesh(this.geometry, material);
       mesh.visible = false;
       mesh.frustumCulled = false;
+      // layer 1：供湖面倒影单独渲染（见 FireworksReflection）
+      mesh.layers.enable(1);
       scene.add(mesh);
       this.items.push({
         mesh,

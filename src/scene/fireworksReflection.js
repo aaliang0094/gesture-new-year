@@ -88,7 +88,7 @@ export class FireworksReflection {
       uImageAspect: { value: 16 / 9 },
       uScreenAspect: { value: 1 },
       uShiftY: { value: 0 },
-      uSkySpan: { value: 0.5 },
+      uSkySpan: { value: 0.8 },
       uStrength: { value: 0.9 },
     };
     this.mesh = new THREE.Mesh(
