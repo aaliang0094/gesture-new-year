@@ -107,7 +107,10 @@ const fragmentShader = /* glsl */ `
  * 极光区域带流动扭曲、漂移光柱与闪烁星点。
  */
 export class PhotoBackground {
-  constructor(scene, url, { exposure = 0.6, saturation = 0.95 } = {}) {
+  constructor(scene, url, { exposure = 0.45, dayExposure = 0.95, saturation = 0.95 } = {}) {
+    this.nightExposure = exposure;
+    this.dayExposure = dayExposure;
+    this.daylight = false;
     this.uniforms = {
       uMap: { value: null },
       uImageAspect: { value: 16 / 9 },
@@ -169,8 +172,17 @@ export class PhotoBackground {
     u.uShift.value.set(0, -(pitch - 0.12) * 0.05);
   }
 
-  setTime(time) {
+  /** 白天 / 黑夜：平滑过渡背景曝光（黑夜更暗，突出极光与粒子） */
+  setDaylight(on) {
+    this.daylight = Boolean(on);
+  }
+
+  setTime(time, dt = 0) {
     this.uniforms.uTime.value = time;
+    const target = this.daylight ? this.dayExposure : this.nightExposure;
+    const cur = this.uniforms.uExposure.value;
+    const k = dt > 0 ? 1 - Math.exp(-dt * 4) : 1;
+    this.uniforms.uExposure.value = cur + (target - cur) * k;
   }
 
   /** 背景随主题变色：暗部取主题夜空色，亮部取主题极光色，bgMix 控制与原照片的混合比例 */

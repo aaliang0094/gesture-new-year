@@ -239,7 +239,7 @@ function start() {
   engine.add(controls);
   engine.add({
     update: (dt, time) => {
-      background.setTime(time);
+      background.setTime(time, dt);
       background.updateView(engine.camera, controls.yaw, controls.pitch);
     },
   });
@@ -467,6 +467,27 @@ function start() {
     onSave: (next) => saveAndApplyWish(next, { blossom: true }),
   });
 
+  // ---------- 白天 / 黑夜（背景亮度） ----------
+  const DAY_KEY = 'newyear-daylight';
+  let daylight = (() => {
+    try {
+      return localStorage.getItem(DAY_KEY) === 'on';
+    } catch {
+      return false;
+    }
+  })();
+  const handleDaylight = () => {
+    daylight = !daylight;
+    background.setDaylight(daylight);
+    toolbar.setDaylight(daylight);
+    try {
+      localStorage.setItem(DAY_KEY, daylight ? 'on' : 'off');
+    } catch {
+      /* 忽略隐私模式下的存储失败 */
+    }
+  };
+  background.setDaylight(daylight);
+
   const toolbar = new Toolbar({
     initialTheme: themeCurrent.id,
     onMode: setMode,
@@ -474,7 +495,9 @@ function start() {
     onCross: handleCrossYear,
     onWish: () => wishPanel.toggle(),
     onMusic: handleMusic,
+    onDaylight: handleDaylight,
   });
+  toolbar.setDaylight(daylight);
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && wishPanel.isOpen) return;
@@ -593,6 +616,7 @@ function start() {
     fireworks,
     show,
     wish: () => wish,
+    daylight: () => daylight,
     shootingStars,
     controls,
     ripples,

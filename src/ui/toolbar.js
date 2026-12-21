@@ -4,13 +4,15 @@ import { THEMES, THEME_ORDER } from '../config/themes.js';
  * 工具栏、主题色块与键盘快捷键
  */
 export class Toolbar {
-  constructor({ onTheme, onCross, onWish, onMode, onMusic, initialTheme }) {
+  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, initialTheme }) {
     this.onTheme = onTheme;
     this.onCross = onCross;
     this.onWish = onWish;
     this.onMode = onMode;
     this.onMusic = onMusic;
+    this.onDaylight = onDaylight;
     this.musicOn = false;
+    this.daylight = false;
     this.mode = 'year';
     this.uiHidden = false;
 
@@ -18,6 +20,7 @@ export class Toolbar {
     this.btnWish = document.getElementById('btn-wish');
     this.btnMode = document.getElementById('btn-mode');
     this.btnMusic = document.getElementById('btn-music');
+    this.btnDay = document.getElementById('btn-day');
     this.btnHide = document.getElementById('btn-hide');
     this.btnShow = document.getElementById('btn-show');
     this.themeGroup = document.getElementById('theme-group');
@@ -52,6 +55,7 @@ export class Toolbar {
       this.onMode(this.mode === 'year' ? 'scatter' : 'year');
     });
     this.btnMusic.addEventListener('click', () => this.onMusic?.());
+    this.btnDay.addEventListener('click', () => this.onDaylight?.());
     this.btnHide.addEventListener('click', () => this.setUIHidden(true));
     this.btnShow.addEventListener('click', () => this.setUIHidden(false));
 
@@ -66,6 +70,8 @@ export class Toolbar {
         this.setUIHidden(!this.uiHidden);
       } else if (k === 'm') {
         this.onMusic?.();
+      } else if (k === 'd') {
+        this.onDaylight?.();
       } else if (k === 'b') {
         this.onWish?.();
       } else if (k === 'c') {
@@ -98,6 +104,13 @@ export class Toolbar {
     this.btnMusic.classList.toggle('active', on);
     this.btnMusic.textContent = on ? '音乐 开' : '音乐';
     this.btnMusic.setAttribute('aria-pressed', String(on));
+  }
+
+  setDaylight(on) {
+    this.daylight = on;
+    this.btnDay.classList.toggle('active', on);
+    this.btnDay.textContent = on ? '白天' : '黑夜';
+    this.btnDay.setAttribute('aria-pressed', String(on));
   }
 
   setTheme(id) {
