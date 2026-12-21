@@ -1,7 +1,8 @@
 # 2027 跨年 · 愿望烟花
 
-一个打开网页就能玩的 3D 粒子跨年互动页：雪山极光湖面、粒子年份大字、点击放烟花、一键跨年演出、愿望定格夜空。
+一个打开网页就能玩的 3D 粒子跨年互动页：极光照片全景背景、粒子年份大字、点击放烟花、一键跨年演出、愿望定格夜空。
 
+- **在线体验**：https://aaliang0094.github.io/gesture-new-year/
 - **开发设计文档**：[docs/DESIGN.md](./docs/DESIGN.md)
 - **第三方声明**：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 
