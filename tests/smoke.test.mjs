@@ -59,4 +59,8 @@ test('照片背景 + 固定机位回归', async () => {
   const bg = await readFile(new URL('../src/scene/background.js', import.meta.url), 'utf8');
   assert.match(bg, /uScreenAspect > uImageAspect/);
   assert.match(bg, /texture\.colorSpace = THREE\.SRGBColorSpace/);
+  // 背景随主题着色 + 动态流动
+  assert.match(bg, /uThemeMix/);
+  assert.match(bg, /uTime/);
+  assert.match(main, /background\.setTheme\(theme\)/);
 });

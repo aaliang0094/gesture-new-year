@@ -237,7 +237,12 @@ function start() {
   engine.add(sculpture);
   engine.add({ update: (dt, time) => skyWish.update(dt, time, engine.camera) });
   engine.add(controls);
-  engine.add({ update: () => background.setParallax(controls.yaw, controls.pitch) });
+  engine.add({
+    update: (dt, time) => {
+      background.setTime(time);
+      background.setParallax(controls.yaw, controls.pitch);
+    },
+  });
 
   // ---------- 主题状态与平滑过渡 ----------
   let themeFrom = THEMES[THEME_ORDER[0]];
@@ -259,6 +264,7 @@ function start() {
     smoke.setTheme(theme);
     fireworks.setPalette(theme.palette, theme.star);
     skyWish.setPalette(theme.palette);
+    background.setTheme(theme);
     const root = document.documentElement.style;
     root.setProperty('--accent', theme.accent);
     root.setProperty('--accent-soft', theme.accentSoft);

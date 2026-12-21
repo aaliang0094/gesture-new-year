@@ -18,6 +18,7 @@ test('主题配置完整且顺序有效', () => {
     for (const key of ['nebulaA', 'nebulaB', 'auroraA', 'auroraB', 'skyTop', 'skyBottom', 'haze', 'snow', 'star']) {
       assert.equal(theme[key]?.length, 3, `${id}.${key}`);
     }
+    assert.ok(typeof theme.bgMix === 'number' && theme.bgMix >= 0 && theme.bgMix <= 1, `${id}.bgMix`);
   }
 });
 
@@ -47,6 +48,10 @@ test('mixTheme 在 0 与 1 时分别等于起点与终点，中间值落在区�
   }
   assert.equal(mid.accent, b.accent);
   assert.equal(mixTheme(a, b, 0.2).accent, a.accent);
+  // 背景随主题着色的混合强度也参与插值
+  assert.equal(mixTheme(a, b, 0).bgMix, a.bgMix);
+  assert.equal(mixTheme(a, b, 1).bgMix, b.bgMix);
+  assert.ok(Math.abs(mid.bgMix - (a.bgMix + b.bgMix) / 2) < 1e-9);
 });
 
 test('pickInitialQuality 按设备能力选择档位，且所有档位 bloomScale >= 1', () => {

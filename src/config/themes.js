@@ -26,6 +26,7 @@ export const THEMES = {
     auroraA: [0.07, 0.85, 0.2],
     auroraB: [0.07, 0.42, 0.28],
     snow: [0.5, 0.56, 0.64],
+    bgMix: 0.35,
     textColor: '#fff0d8',
     textShadow: '0 1px 2px #000, 0 0 14px rgba(255, 196, 120, 0.55)',
   },
@@ -51,6 +52,7 @@ export const THEMES = {
     auroraA: [0.06, 0.42, 0.36],
     auroraB: [0.34, 0.12, 0.48],
     snow: [0.42, 0.4, 0.5],
+    bgMix: 0.85,
     textColor: '#f2e9ff',
     textShadow: '0 1px 2px #000, 0 0 14px rgba(200, 170, 255, 0.58)',
   },
@@ -76,6 +78,7 @@ export const THEMES = {
     auroraA: [0.04, 0.35, 0.55],
     auroraB: [0.1, 0.14, 0.62],
     snow: [0.4, 0.46, 0.5],
+    bgMix: 0.85,
     textColor: '#e2f5ff',
     textShadow: '0 1px 2px #000, 0 0 14px rgba(168, 236, 255, 0.6)',
   },
@@ -94,12 +97,13 @@ const mixArr = (a, b, t) => a.map((v, i) => mixNum(v, b[i], t));
  */
 export function mixTheme(a, b, t) {
   const k = Math.min(1, Math.max(0, t));
-  if (k <= 0) return { ...a, palette: a.palette.map((c) => [...c]) };
-  if (k >= 1) return { ...b, palette: b.palette.map((c) => [...c]) };
+  if (k <= 0) return { ...a, palette: a.palette.map((c) => [...c]), bgMix: a.bgMix ?? 0.5 };
+  if (k >= 1) return { ...b, palette: b.palette.map((c) => [...c]), bgMix: b.bgMix ?? 0.5 };
   const pick = k < 0.5 ? a : b;
   return {
     palette: a.palette.map((c, i) => mixArr(c, b.palette[i], k)),
     star: mixArr(a.star, b.star, k),
+    bgMix: mixNum(a.bgMix ?? 0.5, b.bgMix ?? 0.5, k),
     skyTop: mixArr(a.skyTop, b.skyTop, k),
     skyBottom: mixArr(a.skyBottom, b.skyBottom, k),
     haze: mixArr(a.haze, b.haze, k),

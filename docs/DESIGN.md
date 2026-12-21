@@ -90,6 +90,7 @@ src/
 - 每帧顺序：ripples → lake → backdrop → mountains → dust → bokeh → snow → shootingStars → smoke → fireworks → sculpture → skyWish → controls → 主题过渡 → 演出/氛围烟花。
 - 年份雕塑在顶点着色器里做公告板（相对雕塑中心的位置放进相机坐标系），相机转到任意角度都能正面看清年份；点击判定按相机的右/上基向量构造同一平面（`pickTarget` 的 `sculptureFrame`）。
 - 背景：`PhotoBackground` 用全屏四边形 + cover UV 适配把 `src/assets/aurora-bg.jpg` 铺满屏幕（按屏幕宽高比裁切不变形），并按相机 yaw / pitch 做小幅反向偏移形成 2.5D 视差；程序化天空、星空、雪山、镜面湖仍保留在代码中但 `visible = false`。
+- 背景随主题着色 + 动态：片元着色器按照片亮度把暗部映射到主题夜空色、亮部映射到主题极光色（`bgMix` 控制与原照片的混合比例，随 `mixTheme` 一起插值，暖色灯光保持原样）；极光区域叠加轻微流动扭曲、漂移的竖直光柱与闪烁星点，树 / 村庄 / 湖面保持静止。
 - 机位固定：取消自动环绕，拖拽只允许 yaw ±0.16 rad、pitch 0–0.26，缩放限制在基准距离 ±8%，避免与照片透视穿帮。
 - 泛光 `UnrealBloomPass(res, 0.55, 0.45, 1.05)`：阈值 1.05 让照片高光不触发泛光，只让 HDR 粒子与烟花发光；画质预设里 `bloomScale` 固定 1.0（低分辨率 mip 会把亮点放大成方块）。
 - 页面隐藏时暂停渲染并挂起音频。
@@ -121,7 +122,7 @@ src/
 
 - `wish.js`：`sanitizeWish` 去空白、限长（标题 24 / 愿望语 24 / 署名 16）、空值回退默认；`loadWish/saveWish` 容忍损坏 JSON 与隐私模式。
 - `textRaster.js`：离屏 canvas 栅格化（衬线 700 字重、step 2 采样）→ 归一化点阵，文字烟花与定格文字共用。
-- 主题：`THEMES` 三套（鎏金红 / 紫霞星夜 / 极光冰蓝），`mixTheme` 在 0.9s 内插值整套配色并逐帧分发到年份雕塑、烟花、粒子与界面强调色；背景照片固定不变。
+- 主题：`THEMES` 三套（鎏金红 / 紫霞星夜 / 极光冰蓝），`mixTheme` 在 0.9s 内插值整套配色并逐帧分发到照片背景（重新着色）、年份雕塑、烟花、粒子与界面强调色。
 
 ### 3.6 音频
 
