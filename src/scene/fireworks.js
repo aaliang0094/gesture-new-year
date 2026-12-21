@@ -281,6 +281,8 @@ export class Fireworks {
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
+    // layer 1：供湖面倒影单独渲染（见 FireworksReflection）
+    this.mesh.layers.enable(1);
     this.geometry = geo;
     scene.add(this.mesh);
 
@@ -305,6 +307,7 @@ export class Fireworks {
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.renderOrder = 4;
+      mesh.layers.enable(1);
       scene.add(mesh);
       this.fx.push({ mesh, mat, active: false, age: 0, life: 1, mode: 0, size: 1, alpha: 1 });
     }

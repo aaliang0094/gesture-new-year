@@ -73,6 +73,7 @@ src/
 │  ├─ yearMask.js / yearLayout.js        年份文字栅格化蒙版 + 粒子布局（纯函数）
 │  ├─ fireworks.js / fireworksMath.js    实例化光带烟花：火箭 + 8 种花型 + 大礼花 + 造型烟花
 │  ├─ fireworkTarget.js     点击射线 → 雕塑 / 湖面 / 天空目标（纯函数）
+│  ├─ fireworksReflection.js 烟花湖面倒影（烟花单独渲染到离屏纹理，按水带翻转叠加）
 │  ├─ newYearShow.js        跨年演出时间线编排
 │  ├─ skyWish.js            夜空定格愿望文字 + fitFormationScale（纯函数）
 │  ├─ textRaster.js / textLayout.js   文字点阵采样与栅格化（文字烟花与定格文字共用）
@@ -103,6 +104,7 @@ src/
 - 生命周期：白热（`hotFlash`，`uHotBoost` 控制过曝强度）→ 本色 → 暗红余烬（`emberMix`）并碎出余烬子粒子；十字裂变（`splitSchedule`）。
 - 花型：牡丹 peony / 圆环 ring / 垂柳 willow / 双层 double / 星屑爆 crackle / 频闪 strobe / 十字裂变 crossette / 棕榈 palm，压轴大礼花 grand；另有文字造型 `launchText`（相机基向量摆点、定格后散开）。
 - 爆心特效：闪光 + 冲击环（`fx` 小池）+ 轻烟 + `mountains.flash(color)` 染亮雪山；`onExplode` 按距离延迟播放爆炸声（`soundDelay`）。
+- 湖面倒影：烟花网格与爆心特效同时挂在 layer 1，每帧用主相机只渲染 layer 1 到半分辨率 HDR 离屏纹理；全屏叠加层把纹理纵向翻转压进照片的湖面水带（照片坐标 v 0.065–0.185，水平只在湖面区域），叠加水波晃动、纵向/横向多采样模糊与边缘渐隐，加色混合回主画面（不触发泛光阈值以外的额外泛光，随 OutputPass 一起色调映射）。
 - 加色混合下片元输出 `vec4(col * intensity, 1.0)`：alpha 恒为 1，避免 `intensity²` 把峰值推到过曝。
 
 ### 3.4 跨年演出（newYearShow.js）
@@ -159,6 +161,6 @@ src/
 ## 6. 已知限制 / 后续
 
 - 背景是单张横图：360° 环绕时左右镜像平铺重复；竖屏下水平只显示照片中间约 1/3。
-- 3D 镜面湖与程序化天空 / 雪山已隐藏，烟花与年份雕塑不再有湖面倒影。
+- 3D 镜面湖与程序化天空 / 雪山已隐藏：烟花有湖面倒影（照片水带叠加层），年份雕塑暂无倒影。
 - 移动端真机与性能自动降档尚未实测。
 - 竖屏视频录制导出未实现。

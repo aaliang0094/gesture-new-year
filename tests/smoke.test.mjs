@@ -70,3 +70,17 @@ test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
   assert.match(main, /handleDaylight/);
   assert.match(main, /background\.setDaylight\(daylight\)/);
 });
+
+test('烟花湖面倒影回归', async () => {
+  const fireworks = await readFile(new URL('../src/scene/fireworks.js', import.meta.url), 'utf8');
+  assert.match(fireworks, /this\.mesh\.layers\.enable\(1\)/);
+
+  const refl = await readFile(new URL('../src/scene/fireworksReflection.js', import.meta.url), 'utf8');
+  assert.match(refl, /camera\.layers\.set\(1\)/);
+  assert.match(refl, /uHorizon/);
+  assert.match(refl, /waterX/);
+
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /new FireworksReflection\(/);
+  assert.match(main, /reflection\.render\(engine\.renderer, engine\.scene, engine\.camera\)/);
+});

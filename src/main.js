@@ -20,6 +20,7 @@ import { pickTarget } from './scene/fireworkTarget.js';
 import { soundDelay } from './scene/fireworksMath.js';
 import { rasterizeWishSample } from './scene/textRaster.js';
 import { PhotoBackground } from './scene/background.js';
+import { FireworksReflection } from './scene/fireworksReflection.js';
 import auroraBgUrl from './assets/aurora-bg.jpg';
 import { PointerControls } from './interaction/pointerControls.js';
 import { Toolbar } from './ui/toolbar.js';
@@ -131,6 +132,9 @@ function start() {
   });
   fireworks.camera = engine.camera;
   fireworks.setViewport(engine.width, engine.height, engine.pixelRatio);
+  // 烟花在湖面的倒影（单独渲染烟花层后按水带翻转叠加）
+  const reflection = new FireworksReflection(engine.scene, { pixelRatio: engine.pixelRatio });
+  reflection.setViewport(engine.width, engine.height, engine.pixelRatio);
 
   // ---------- 愿望：输入 → 湖面粒子文字 + 愿望文字烟花 + 夜空定格 ----------
   const brandEl = document.querySelector('.brand');
@@ -241,6 +245,9 @@ function start() {
     update: (dt, time) => {
       background.setTime(time, dt);
       background.updateView(engine.camera, controls.yaw, controls.pitch);
+      reflection.setTime(time);
+      reflection.updateView(background.uniforms, controls.yaw, controls.pitch);
+      reflection.render(engine.renderer, engine.scene, engine.camera);
     },
   });
 
@@ -591,6 +598,7 @@ function start() {
     backdrop.setPixelRatio(engine.pixelRatio);
     fireworks.setPixelRatio(engine.pixelRatio);
     fireworks.setViewport(engine.width, engine.height, engine.pixelRatio);
+    reflection.setViewport(engine.width, engine.height, engine.pixelRatio);
     mountains.setPixelRatio(engine.pixelRatio);
     lake.resize(engine.width, engine.height, engine.pixelRatio);
     skyWish.setPixelRatio(engine.pixelRatio);
@@ -609,6 +617,7 @@ function start() {
   window.__newyear = {
     engine,
     background,
+    reflection,
     sculpture,
     skyWish,
     mountains,
