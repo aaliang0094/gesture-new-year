@@ -15,7 +15,7 @@ test('index.html 包含入口挂载点与主要控件', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="scene"/);
   assert.match(html, /src="\/src\/main\.js"/);
-  for (const id of ['btn-cross', 'btn-wish', 'btn-mode', 'btn-music', 'btn-day', 'wish-modal', 'countdown']) {
+  for (const id of ['btn-cross', 'btn-wish', 'btn-mode', 'btn-music', 'btn-day', 'btn-rotate', 'wish-modal', 'countdown']) {
     assert.match(html, new RegExp(`id="${id}"`), `缺少 #${id}`);
   }
 });
@@ -54,7 +54,8 @@ test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
   assert.doesNotMatch(controls, /yawLimit/);
 
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /btn-rotate/);
+  // 提供「暂停旋转 / 继续旋转」按钮，可随时恢复自动环绕
+  assert.match(html, /id="btn-rotate"/);
 
   const bg = await readFile(new URL('../src/scene/background.js', import.meta.url), 'utf8');
   // 水平方向圆柱全景（随 yaw 旋转、左右镜像平铺无缝）

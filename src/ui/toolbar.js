@@ -4,15 +4,17 @@ import { THEMES, THEME_ORDER } from '../config/themes.js';
  * 工具栏、主题色块与键盘快捷键
  */
 export class Toolbar {
-  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, initialTheme }) {
+  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, onRotate, initialTheme }) {
     this.onTheme = onTheme;
     this.onCross = onCross;
     this.onWish = onWish;
     this.onMode = onMode;
     this.onMusic = onMusic;
     this.onDaylight = onDaylight;
+    this.onRotate = onRotate;
     this.musicOn = false;
     this.daylight = false;
+    this.rotating = true;
     this.mode = 'year';
     this.uiHidden = false;
 
@@ -21,6 +23,7 @@ export class Toolbar {
     this.btnMode = document.getElementById('btn-mode');
     this.btnMusic = document.getElementById('btn-music');
     this.btnDay = document.getElementById('btn-day');
+    this.btnRotate = document.getElementById('btn-rotate');
     this.btnHide = document.getElementById('btn-hide');
     this.btnShow = document.getElementById('btn-show');
     this.themeGroup = document.getElementById('theme-group');
@@ -56,6 +59,7 @@ export class Toolbar {
     });
     this.btnMusic.addEventListener('click', () => this.onMusic?.());
     this.btnDay.addEventListener('click', () => this.onDaylight?.());
+    this.btnRotate.addEventListener('click', () => this.setRotate(!this.rotating));
     this.btnHide.addEventListener('click', () => this.setUIHidden(true));
     this.btnShow.addEventListener('click', () => this.setUIHidden(false));
 
@@ -104,6 +108,14 @@ export class Toolbar {
     this.btnMusic.classList.toggle('active', on);
     this.btnMusic.textContent = on ? '音乐 开' : '音乐';
     this.btnMusic.setAttribute('aria-pressed', String(on));
+  }
+
+  setRotate(on) {
+    this.rotating = on;
+    this.btnRotate.classList.toggle('active', on);
+    this.btnRotate.textContent = on ? '暂停旋转' : '继续旋转';
+    this.btnRotate.setAttribute('aria-pressed', String(on));
+    this.onRotate?.(on);
   }
 
   setDaylight(on) {

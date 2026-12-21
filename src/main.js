@@ -503,8 +503,12 @@ function start() {
     onWish: () => wishPanel.toggle(),
     onMusic: handleMusic,
     onDaylight: handleDaylight,
+    onRotate: (on) => {
+      controls.autoRotate = on;
+    },
   });
   toolbar.setDaylight(daylight);
+  toolbar.setRotate(controls.autoRotate);
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && wishPanel.isOpen) return;
@@ -535,6 +539,7 @@ function start() {
       controls.targetPitch = 0.12;
       controls.targetDistance = controls.baseDistance;
       controls.autoRotate = autoRotateBefore;
+      toolbar.setRotate(controls.autoRotate);
       document.body.classList.remove('intro');
       window.removeEventListener('pointerdown', finish, true);
       window.removeEventListener('keydown', finish, true);
@@ -543,6 +548,7 @@ function start() {
     const begin = () => {
       autoRotateBefore = controls.autoRotate;
       controls.autoRotate = false;
+      toolbar.setRotate(false);
       document.body.classList.add('intro');
       sculpture.morph = 1;
       sculpture.morphTarget = 1;

@@ -40,6 +40,8 @@ export class PointerControls {
     const c = this.canvas;
 
     this._onDown = (e) => {
+      // 只响应鼠标左键 / 触屏，右键等不参与拖拽
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       c.setPointerCapture?.(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.dragging = true;
@@ -92,6 +94,12 @@ export class PointerControls {
       this.targetDistance = clamp(this.targetDistance * Math.exp(e.deltaY * 0.001), this.minDistance, this.maxDistance);
     };
     this._onDblClick = () => this.reset();
+    // 窗口失焦 / 右键菜单 / 漏掉 pointerup 时清空按下状态，避免拖拽状态卡住导致自动环绕停住
+    this._onCancelAll = () => {
+      this.pointers.clear();
+      this.downInfo = null;
+      this.dragging = false;
+    };
 
     c.addEventListener('pointerdown', this._onDown);
     c.addEventListener('pointermove', this._onMove);
@@ -99,6 +107,8 @@ export class PointerControls {
     c.addEventListener('pointercancel', this._onUp);
     c.addEventListener('wheel', this._onWheel, { passive: false });
     c.addEventListener('dblclick', this._onDblClick);
+    window.addEventListener('blur', this._onCancelAll);
+    c.addEventListener('contextmenu', this._onCancelAll);
   }
 
   _pinchDistance() {
@@ -129,6 +139,7 @@ export class PointerControls {
   }
 
   update(dt) {
+    if (this.dragging && this.pointers.size === 0) this.dragging = false;
     // 自动环绕按真实时间推进（不受帧率 / dt 上限影响，低帧率设备上也保持同样转速）
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     const realDt = this._lastTick ? Math.min(0.5, (now - this._lastTick) / 1000) : dt;
@@ -158,5 +169,7 @@ export class PointerControls {
     c.removeEventListener('pointercancel', this._onUp);
     c.removeEventListener('wheel', this._onWheel);
     c.removeEventListener('dblclick', this._onDblClick);
+    window.removeEventListener('blur', this._onCancelAll);
+    c.removeEventListener('contextmenu', this._onCancelAll);
   }
 }
