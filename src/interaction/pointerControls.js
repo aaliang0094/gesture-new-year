@@ -134,7 +134,7 @@ export class PointerControls {
     const realDt = this._lastTick ? Math.min(0.5, (now - this._lastTick) / 1000) : dt;
     this._lastTick = now;
     if (this.autoRotate && !this.dragging) {
-      this.targetYaw += realDt * 0.08;
+      this.targetYaw += realDt * 0.05;
     }
     const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
     this.yaw += (this.targetYaw - this.yaw) * k;
