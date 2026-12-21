@@ -22,14 +22,15 @@ test('主题配置完整且顺序有效', () => {
   }
 });
 
-test('默认主题是深蓝夜空 + 亮绿极光幕帘', () => {
+test('默认主题「鎏金红」是暖色极光（红/金主导）', () => {
   const t = THEMES[THEME_ORDER[0]];
-  // 夜空偏深蓝：蓝通道最大
-  assert.ok(t.skyTop[2] > t.skyTop[0] && t.skyTop[2] > t.skyTop[1]);
-  assert.ok(t.skyBottom[2] > t.skyBottom[0] && t.skyBottom[2] > t.skyBottom[1]);
-  // 极光偏亮绿：绿通道明显高于红 / 蓝
-  assert.ok(t.auroraA[1] > t.auroraA[0] * 3 && t.auroraA[1] > t.auroraA[2] * 2);
-  assert.ok(t.auroraB[1] > t.auroraB[0] * 2);
+  // 极光偏金红：红通道最大
+  assert.ok(t.auroraA[0] > t.auroraA[1] && t.auroraA[0] > t.auroraA[2]);
+  assert.ok(t.auroraB[0] > t.auroraB[1] && t.auroraB[0] > t.auroraB[2]);
+  // 夜空偏暗暖色：红通道最大
+  assert.ok(t.skyTop[0] > t.skyTop[1] && t.skyTop[0] > t.skyTop[2]);
+  // 背景混合强度足够高，切换主题时背景明显变化
+  assert.ok(t.bgMix >= 0.6);
 });
 
 test('mixTheme 在 0 与 1 时分别等于起点与终点，中间值落在区间内', () => {
