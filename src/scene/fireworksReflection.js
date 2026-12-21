@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import waterMaskUrl from '../assets/aurora-water-mask.png';
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -10,31 +11,39 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uMap;
+  uniform sampler2D uMask;
   uniform float uTime;
   uniform float uYaw;
   uniform float uHfov;
   uniform float uPhotoAngle;
-  uniform float uHorizon;   // 水面远岸（水带上边缘）在屏幕上的 vUv.y
-  uniform float uBand;      // 水带在屏幕上的高度（vUv.y 范围）
-  uniform float uSkySpan;   // 映射到水面倒影里的天空高度范围
+  uniform float uImageAspect;
+  uniform float uScreenAspect;
+  uniform float uShiftY;
+  uniform float uSkySpan;   // 映射到水面倒影里的天空高度范围（屏幕比例）
   uniform float uStrength;
   varying vec2 vUv;
 
   void main() {
-    // 水带内：t = 0 远岸（映靠近地平线的天空），t = 1 近岸（映更高处的天空）
-    float t = (uHorizon - vUv.y) / max(uBand, 1e-4);
-    if (t < 0.0 || t > 1.0) discard;
-
-    // 与背景全景同一套坐标：只在照片的湖面区域显示倒影
+    // 与背景全景同一套坐标：照片水平坐标 px、垂直坐标 stY（0 底部 → 1 顶部）
+    float scaleY = uScreenAspect > uImageAspect ? uImageAspect / uScreenAspect : 1.0;
+    float stY = (vUv.y - 0.5) * scaleY * 0.94 + 0.5 + uShiftY;
     float az = uYaw + (vUv.x - 0.5) * uHfov;
     float pt = az / uPhotoAngle + 0.5;
     float px = 1.0 - abs(mod(pt, 2.0) - 1.0);
-    float waterX = smoothstep(0.32, 0.42, px) * (1.0 - smoothstep(0.95, 1.0, px));
 
-    // 水波：横向轻微晃动 + 纵向多采样模糊
-    float wob = sin(vUv.y * 90.0 - uTime * 1.8) * 0.0035 + sin(vUv.y * 37.0 + uTime * 1.1) * 0.004;
-    float srcY = uHorizon + t * uSkySpan + sin(vUv.x * 28.0 + uTime * 1.3) * 0.003;
-    vec2 uv = vec2(vUv.x + wob, srcY);
+    // 水波：横向轻微晃动，让倒影边缘也跟着闪动
+    float wob = sin(vUv.y * 90.0 - uTime * 1.8) * 0.0022 + sin(vUv.y * 37.0 + uTime * 1.1) * 0.0022;
+    // 水面蒙版（aurora-water-mask.png，与照片同坐标）：只在照片的湖面水体上显示倒影
+    float water = texture2D(uMask, clamp(vec2(px + wob, stY), 0.001, 0.999)).r;
+    if (water < 0.01) discard;
+
+    // 水带内：t = 0 远岸（映靠近地平线的天空），t = 1 近岸（映更高处的天空）
+    float t = clamp((0.185 - stY) / (0.185 - 0.06), 0.0, 1.0);
+    float shoreY = (0.185 - 0.5 - uShiftY) / (0.94 * scaleY) + 0.5;
+    float srcY = shoreY + t * uSkySpan + sin(vUv.x * 28.0 + uTime * 1.3) * 0.003;
+    vec2 uv = vec2(vUv.x + wob * 1.5, srcY);
+
+    // 纵向 / 横向多采样模糊，模拟水面扩散
     vec3 col = vec3(0.0);
     col += texture2D(uMap, clamp(uv + vec2(0.0, 0.012), 0.0, 1.0)).rgb * 0.35;
     col += texture2D(uMap, clamp(uv, 0.0, 1.0)).rgb * 0.5;
@@ -42,15 +51,16 @@ const fragmentShader = /* glsl */ `
     col += texture2D(uMap, clamp(uv + vec2(0.006, 0.0), 0.0, 1.0)).rgb * 0.25;
     col += texture2D(uMap, clamp(uv - vec2(0.006, 0.0), 0.0, 1.0)).rgb * 0.25;
 
-    float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.8, 1.0, t));
-    col *= waterX * fade * uStrength;
+    float fade = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, t));
+    col *= water * fade * uStrength;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
 /**
  * 烟花湖面倒影：每帧把烟花（只渲染 layer 1）画到离屏 HDR 纹理，
- * 再在全屏叠加层里把纹理纵向翻转压进照片的湖面水带，加水波晃动与模糊后叠加回主画面。
+ * 再在全屏叠加层里按照片湖面蒙版（aurora-water-mask.png）把纹理纵向翻转压进水面，
+ * 加水波晃动与模糊后叠加回主画面。
  */
 export class FireworksReflection {
   constructor(scene, { pixelRatio = 1 } = {}) {
@@ -60,14 +70,24 @@ export class FireworksReflection {
       magFilter: THREE.LinearFilter,
       depthBuffer: false,
     });
+    const mask = new THREE.TextureLoader().load(waterMaskUrl);
+    mask.minFilter = THREE.LinearFilter;
+    mask.magFilter = THREE.LinearFilter;
+    mask.generateMipmaps = false;
+    mask.wrapS = THREE.ClampToEdgeWrapping;
+    mask.wrapT = THREE.ClampToEdgeWrapping;
+    this.mask = mask;
+
     this.uniforms = {
       uMap: { value: this.target.texture },
+      uMask: { value: mask },
       uTime: { value: 0 },
       uYaw: { value: 0 },
       uHfov: { value: 1 },
       uPhotoAngle: { value: 1.2 },
-      uHorizon: { value: 0.16 },
-      uBand: { value: 0.12 },
+      uImageAspect: { value: 16 / 9 },
+      uScreenAspect: { value: 1 },
+      uShiftY: { value: 0 },
       uSkySpan: { value: 0.5 },
       uStrength: { value: 0.9 },
     };
@@ -96,22 +116,15 @@ export class FireworksReflection {
     this.target.setSize(w, h);
   }
 
-  /** 复用背景全景的视角参数，换算照片里湖面水带在屏幕上的位置 */
+  /** 复用背景全景的视角参数，让水体蒙版和照片严格对齐 */
   updateView(bgUniforms, yaw = 0, pitch = 0.12) {
     const u = this.uniforms;
-    const imageAspect = bgUniforms.uImageAspect.value;
-    const screenAspect = bgUniforms.uScreenAspect.value;
-    const scaleY = screenAspect > imageAspect ? imageAspect / screenAspect : 1;
-    const shiftY = -(pitch - 0.12) * 0.05;
-    const toScreenY = (stY) => (stY - 0.5 - shiftY) / (0.94 * scaleY) + 0.5;
-    // 照片里湖面水带的位置（照片坐标 v）：远岸 ~0.185，近岸雪堆 ~0.065
-    const top = toScreenY(0.185);
-    const bottom = toScreenY(0.065);
     u.uYaw.value = yaw;
     u.uHfov.value = bgUniforms.uHfov.value;
     u.uPhotoAngle.value = bgUniforms.uPhotoAngle.value;
-    u.uHorizon.value = top;
-    u.uBand.value = Math.max(0.01, top - bottom);
+    u.uImageAspect.value = bgUniforms.uImageAspect.value;
+    u.uScreenAspect.value = bgUniforms.uScreenAspect.value;
+    u.uShiftY.value = -(pitch - 0.12) * 0.05;
   }
 
   /** 只把烟花层渲染到离屏纹理（不参与色调映射，保持线性 HDR） */
@@ -137,6 +150,7 @@ export class FireworksReflection {
 
   dispose() {
     this.target.dispose();
+    this.mask.dispose();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
   }

@@ -77,8 +77,8 @@ test('烟花湖面倒影回归', async () => {
 
   const refl = await readFile(new URL('../src/scene/fireworksReflection.js', import.meta.url), 'utf8');
   assert.match(refl, /camera\.layers\.set\(1\)/);
-  assert.match(refl, /uHorizon/);
-  assert.match(refl, /waterX/);
+  assert.match(refl, /uMask/);
+  assert.match(refl, /aurora-water-mask/);
 
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /new FireworksReflection\(/);
