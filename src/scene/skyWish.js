@@ -24,6 +24,7 @@ const vertexShader = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uSize;
   uniform float uScale;
+  uniform float uOpacity;
 
   attribute vec3 aScatter;
   attribute float aDelay;
@@ -56,7 +57,7 @@ const vertexShader = /* glsl */ `
     gl_PointSize = uSize * aSize * uPixelRatio * twinkle * (0.6 + 0.4 * rv) / max(0.1, -mv.z);
 
     vColor = aColor * (0.18 + 0.82 * rv) * (0.78 + 0.32 * twinkle);
-    vAlpha = rv;
+    vAlpha = rv * uOpacity;
   }
 `;
 
@@ -81,9 +82,13 @@ export class SkyWish {
     this.anchor = anchor.clone();
     this.sample = null;
     this.count = 0;
-    this.state = 'hidden'; // hidden | revealing | frozen
+    this.state = 'hidden'; // hidden | revealing | frozen | fading
     this.revealT = 0;
-    this.revealDuration = 1.4;
+    this.revealDuration = 1.2;
+    this.holdT = 0;
+    this.holdDuration = 1;
+    this.fadeT = 0;
+    this.fadeDuration = 0.6;
     this.palette = null;
 
     this.uniforms = {
@@ -92,6 +97,7 @@ export class SkyWish {
       uPixelRatio: { value: pixelRatio },
       uSize: { value: 62 },
       uScale: { value: 4 },
+      uOpacity: { value: 1 },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -144,11 +150,11 @@ export class SkyWish {
       pos[i3 + 1] = sample.points[i * 2 + 1];
       pos[i3 + 2] = 0;
 
-      // 以爆心为中心的球壳散点（归一化单位，着色器里再乘缩放）
+      // 从压轴礼花爆心附近迸开、再收束成文字（归一化单位，着色器里再乘缩放）
       const u = rand() * 2 - 1;
       const phi = rand() * TAU;
       const s = Math.sqrt(1 - u * u);
-      const rad = 0.3 + Math.pow(rand(), 0.7) * 0.85;
+      const rad = 0.02 + Math.pow(rand(), 1.8) * 0.22;
       scatter[i3] = Math.cos(phi) * s * rad;
       scatter[i3 + 1] = u * rad * 0.85;
       scatter[i3 + 2] = Math.sin(phi) * s * rad * 0.8;
@@ -171,13 +177,23 @@ export class SkyWish {
     this.geometry = geo;
     this.points.geometry = geo;
     this.count = n;
-    if (this.state === 'frozen') this.uniforms.uReveal.value = 1;
+    if (this.state === 'frozen' || this.state === 'fading') {
+      this.uniforms.uReveal.value = 1;
+      this.uniforms.uOpacity.value = 1;
+    }
   }
 
-  /** 火星从爆心汇聚成文字；reveal 完成后常驻不散 */
-  reveal({ duration = 1.4, instant = false } = {}) {
+  /**
+   * 火星从爆心迸开并汇聚成文字 → 定格 hold 秒 → 淡出消失
+   */
+  reveal({ duration = 1.2, hold = 1, fade = 0.6, instant = false } = {}) {
     if (this.count < 1) return;
     this.points.visible = true;
+    this.uniforms.uOpacity.value = 1;
+    this.holdDuration = hold;
+    this.fadeDuration = fade;
+    this.holdT = 0;
+    this.fadeT = 0;
     if (instant) {
       this.uniforms.uReveal.value = 1;
       this.state = 'frozen';
@@ -193,6 +209,7 @@ export class SkyWish {
     this.state = 'hidden';
     this.points.visible = false;
     this.uniforms.uReveal.value = 0;
+    this.uniforms.uOpacity.value = 1;
   }
 
   get frozen() {
@@ -214,7 +231,21 @@ export class SkyWish {
       this.revealT += dt;
       const k = Math.min(1, this.revealT / this.revealDuration);
       this.uniforms.uReveal.value = k;
-      if (k >= 1) this.state = 'frozen';
+      if (k >= 1) {
+        this.state = 'frozen';
+        this.holdT = 0;
+      }
+    } else if (this.state === 'frozen') {
+      this.holdT += dt;
+      if (this.holdT >= this.holdDuration) {
+        this.state = 'fading';
+        this.fadeT = 0;
+      }
+    } else if (this.state === 'fading') {
+      this.fadeT += dt;
+      const f = Math.max(0, 1 - this.fadeT / this.fadeDuration);
+      this.uniforms.uOpacity.value = f;
+      if (f <= 0) this.hide();
     }
     if (camera) {
       this.points.quaternion.copy(camera.quaternion);
