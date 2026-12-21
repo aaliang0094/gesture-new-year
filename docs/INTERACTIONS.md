@@ -5,6 +5,12 @@
 > 范围：长按蓄力烟花、愿望天灯与许愿墙、烟花盲盒与图鉴、新年签与关键词烟花。
 > 明确不做：手势识别（MediaPipe）、挂照片 / 上传图片、后端与云端存储。
 
+> **2026-12-22 交互调整（覆盖下文旧设计）**：
+> - **天灯**：去掉愿望天灯面板与许愿墙，工具栏「天灯」点击即直接放飞；每盏灯下方挂一条写有随机祝福语的飘扬布幡（`src/config/lanternBlessings.js` 的 `pickLanternBlessing` + `src/scene/wishLanterns.js` 的 `ShaderMaterial` 平面飘动），从湖面升起带倒影，飘向上空后淡出。删除 `src/storage/lanterns.js`、`src/ui/lanternPanel.js`。
+> - **盲盒**：去掉盲盒弹窗（不再虚化背景），工具栏「盲盒」点击即直接开盒并在屏幕左侧天空绽放对应烟花（`src/main.js` 的 `skyPointAt` 负横向偏移），底部 `#toast` 轻提示款名 / 新旧 / 图鉴进度，集齐仍触发隐藏彩蛋连发。删除 `src/ui/boxPanel.js`。
+> - **新年签**：去掉输入框与签弹窗，工具栏「抽签」点击即直接从全签库随机抽签（`drawRandomFortune`，与上一次不重复），页面自动弹出祝福签卡片（`#blessing-pop`，约 4.4 秒后自动淡出），同时放出签文文字烟花。删除 `src/ui/fortunePanel.js`、`src/storage/fortune.js`。
+> - **中央 2026 / 2027 粒子雕塑移除**：包括「散开 / 聚拢」按钮与快捷键、开场汇聚动画、跨年演出中的年份变形；点击任意位置统一朝天空发射烟花，跨年变为倒数 → 钟声 + 涟漪 → 演出。
+
 ---
 
 ## 1. 共同约定

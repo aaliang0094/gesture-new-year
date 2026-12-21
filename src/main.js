@@ -11,11 +11,8 @@ import { ShootingStars } from './scene/shootingStar.js';
 import { Mountains } from './scene/mountains.js';
 import { Fireworks, STYLE_LIST } from './scene/fireworks.js';
 import { Smoke } from './scene/smoke.js';
-import { Sculpture } from './scene/sculpture.js';
 import { SkyWish } from './scene/skyWish.js';
 import { NewYearShow } from './scene/newYearShow.js';
-import { rasterYearMask } from './scene/yearMask.js';
-import { generateYearLayout } from './scene/yearLayout.js';
 import { pickTarget } from './scene/fireworkTarget.js';
 import { soundDelay } from './scene/fireworksMath.js';
 import { rasterizeWishSample } from './scene/textRaster.js';
@@ -30,19 +27,14 @@ import { Toolbar } from './ui/toolbar.js';
 import { Countdown } from './ui/countdown.js';
 import { CountdownClock } from './ui/countdownClock.js';
 import { WishPanel } from './ui/wishPanel.js';
-import { LanternPanel } from './ui/lanternPanel.js';
-import { BoxPanel } from './ui/boxPanel.js';
-import { FortunePanel } from './ui/fortunePanel.js';
 import { SoundEngine } from './audio/soundEngine.js';
 import { loadWish, saveWish, sanitizeWish } from './storage/wish.js';
-import { loadLanterns, saveLanterns, addLantern, removeLantern } from './storage/lanterns.js';
 import { loadOwned, saveOwned, markOwned } from './storage/collection.js';
-import { loadLastFortune, saveLastFortune } from './storage/fortune.js';
-import { pickBoxItem, boxProgress } from './config/fireworkBox.js';
-import { FORTUNES, drawFortune, sanitizeKeyword } from './config/fortune.js';
+import { RARITY, pickBoxItem, boxProgress } from './config/fireworkBox.js';
+import { FORTUNE_TAGS, drawRandomFortune } from './config/fortune.js';
 import { THEMES, THEME_ORDER, mixTheme } from './config/themes.js';
-import { YEAR_LAYOUT, QUALITY_PRESETS, pickInitialQuality, SCULPTURE_BOUNDS } from './config/constants.js';
-import { targetYear, previousYear } from './config/year.js';
+import { QUALITY_PRESETS, pickInitialQuality } from './config/constants.js';
+import { targetYear } from './config/year.js';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('error-overlay');
@@ -66,12 +58,9 @@ function start() {
     saveData: Boolean(navigator.connection?.saveData),
   });
   const preset = QUALITY_PRESETS[qualityId];
-  const sculptureCount = Math.round(preset.sculptureParticles * (mobile ? preset.mobileScale : 1));
 
   const year = targetYear(new Date());
-  const prevYear = previousYear(year);
   const yearStr = String(year);
-  const prevYearStr = String(prevYear);
 
   const engine = new Engine(canvas, { onError: showError });
   engine.setQuality(preset);
@@ -109,22 +98,6 @@ function start() {
   const sound = new SoundEngine();
   const shootingStars = new ShootingStars(engine.scene);
   const smoke = new Smoke(engine.scene);
-
-  // ---------- 粒子年份雕塑：2026 ↔ 2027 ----------
-  const makeLayout = (text) => {
-    const { mask, width, height } = rasterYearMask(text);
-    return generateYearLayout(sculptureCount, { mask, width, height, ...YEAR_LAYOUT });
-  };
-  const layoutPrev = makeLayout(prevYearStr);
-  const layoutTarget = makeLayout(yearStr);
-  const sculpture = new Sculpture(engine.scene, {
-    count: sculptureCount,
-    layout: layoutPrev,
-    pixelRatio: engine.pixelRatio,
-    rippleUniforms: ripples.uniforms,
-    centerY: YEAR_LAYOUT.centerY,
-  });
-  sculpture.year = prevYear;
 
   const skyWish = new SkyWish(engine.scene, { pixelRatio: engine.pixelRatio });
 
@@ -180,26 +153,11 @@ function start() {
   };
   applyWish(wish);
 
-  // ---------- 愿望天灯与许愿墙 ----------
-  let lanternList = loadLanterns();
-  let lanternPanel = null;
-  const recordLantern = (item) => {
-    lanternList = addLantern(lanternList, { message: item.message, from: item.from });
-    saveLanterns(lanternList);
-    wishLanterns.release({ message: item.message, from: item.from });
-    lanternPanel?.setList(lanternList);
-    sound.playLantern();
-  };
-
-  const saveAndApplyWish = (next, { blossom = false, lantern = true } = {}) => {
+  const saveAndApplyWish = (next, { blossom = false } = {}) => {
     applyWish(next);
     saveWish(wish);
     wishPanel.setValue(wish);
-    if (blossom) {
-      launchWishFirework();
-      // 保存愿望时同步放飞一盏天灯并记录到许愿墙（恢复默认不记录）
-      if (lantern) recordLantern(wish);
-    }
+    if (blossom) launchWishFirework();
   };
 
   // ---------- 点击交互 ----------
@@ -219,41 +177,7 @@ function start() {
     }, 320);
   };
 
-  const handleClick = (clientX, clientY) => {
-    const meteor = shootingStars.pick(clientX, clientY, canvas, engine.camera);
-    if (meteor) {
-      triggerMeteorWish(meteor);
-      return;
-    }
-    const rect = canvas.getBoundingClientRect();
-    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, engine.camera);
-    const halfW = Math.min(11.5, Math.max(2.6, 7.2 * engine.aspect));
-    // 年份雕塑始终面向相机：按相机的右/上基向量构造判定平面
-    engine.camera.updateMatrixWorld();
-    const ce = engine.camera.matrixWorld.elements;
-    const target = pickTarget(raycaster.ray.origin, raycaster.ray.direction, {
-      sculptureFrame: {
-        center: { x: 0, y: YEAR_LAYOUT.centerY, z: 0 },
-        right: { x: ce[0], y: ce[1], z: ce[2] },
-        up: { x: ce[4], y: ce[5], z: ce[6] },
-        halfW: SCULPTURE_BOUNDS.maxX,
-        halfH: (SCULPTURE_BOUNDS.maxY - SCULPTURE_BOUNDS.minY) / 2,
-      },
-      lakeRadius: 0,
-      skyHalfW: halfW,
-      skyRight: { x: ce[0], y: ce[1], z: ce[2] },
-    });
-    if (target.kind === 'sculpture') {
-      ripples.spawn(new THREE.Vector3(target.point.x, target.point.y, target.point.z), 1.35);
-      sound.playRipple();
-    } else {
-      const style = STYLE_LIST[skyStyleIdx++ % STYLE_LIST.length];
-      fireworks.launchAt(target.point, style);
-    }
-  };
-
-  /** 长按蓄力松手：把屏幕位置换算成天空舞台点（不判定雕塑，直接按天空夹取） */
+  /** 把屏幕位置换算成天空舞台点（中央不再有年份雕塑，所有点击都朝天空发射） */
   const pickSkyPoint = (clientX, clientY) => {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -268,6 +192,37 @@ function start() {
       skyRight: { x: ce[0], y: ce[1], z: ce[2] },
     });
     return target.point;
+  };
+
+  /** 相机相对方向上的天空舞台点（lateral > 0 偏右、< 0 偏左，up 抬高） */
+  const skyPointAt = (lateral, up) => {
+    const cam = engine.camera;
+    cam.updateMatrixWorld();
+    const e = cam.matrixWorld.elements;
+    // 相机局部轴：右 e[0..2]、上 e[4..6]、前 -e[8..10]
+    const dir = {
+      x: -e[8] + e[0] * lateral + e[4] * up,
+      y: -e[9] + e[1] * lateral + e[5] * up,
+      z: -e[10] + e[2] * lateral + e[6] * up,
+    };
+    const halfW = Math.min(11.5, Math.max(2.6, 7.2 * engine.aspect));
+    const target = pickTarget(cam.position, dir, {
+      sculptureFrame: null,
+      lakeRadius: 0,
+      skyHalfW: halfW,
+      skyRight: { x: e[0], y: e[1], z: e[2] },
+    });
+    return target.point;
+  };
+
+  const handleClick = (clientX, clientY) => {
+    const meteor = shootingStars.pick(clientX, clientY, canvas, engine.camera);
+    if (meteor) {
+      triggerMeteorWish(meteor);
+      return;
+    }
+    const style = STYLE_LIST[skyStyleIdx++ % STYLE_LIST.length];
+    fireworks.launchAt(pickSkyPoint(clientX, clientY), style);
   };
 
   const charge = new ChargeFireworks(canvas, {
@@ -298,7 +253,6 @@ function start() {
   engine.add(smoke);
   engine.add(fireworks);
   engine.add(wishLanterns);
-  engine.add(sculpture);
   engine.add({ update: (dt, time) => skyWish.update(dt, time, engine.camera) });
   engine.add(controls);
   engine.add({
@@ -319,7 +273,6 @@ function start() {
   const THEME_DURATION = 0.9;
 
   const applyTheme = (theme) => {
-    sculpture.setPalette(theme.palette);
     dust.setPalette(theme.palette);
     bokeh.setPalette(theme.palette);
     backdrop.setColors(theme);
@@ -350,12 +303,6 @@ function start() {
     },
   });
 
-  let mode = 'year';
-  const setMode = (next) => {
-    mode = next;
-    sculpture.setMorphTarget(next === 'scatter' ? 1 : 0);
-    toolbar.setMode(next);
-  };
   const setTheme = (id) => {
     if (!THEMES[id] || (id === themeTo.id && themeT >= 1)) return;
     themeFrom = themeCurrent;
@@ -384,50 +331,30 @@ function start() {
     }
     if (showState === 'counting') {
       countdown.cancel();
-      const cancelled = sculpture.pending ? sculpture.cancelMorph() : true;
-      if (cancelled) {
-        showState = 'idle';
-        toolbar.setShowState('idle');
-      }
+      showState = 'idle';
+      toolbar.setShowState('idle');
       return;
-    }
-    if (sculpture.pending) return;
-
-    // 已跨过年（雕塑显示新年份）时先回到旧年份，保证每次点击都演出 2026 → 2027
-    if (sculpture.year !== prevYear) {
-      sculpture.snapTo(prevYear, layoutPrev);
-      setMode('year');
     }
 
     const { yearSample } = show.prepare(wish, year);
     const begin = () => {
-      if (sculpture.year !== year) {
-        // 2026 散开成星云 → 重组成 2027 → 涟漪 + 钟声 → 开场礼炮 → 压轴礼花 → 愿望定格
-        sculpture.morphTo(year, layoutTarget, () => {
-          ripples.spawn(new THREE.Vector3(0, 0.6, 0), 1.2);
-          ripples.spawn(new THREE.Vector3(0, YEAR_LAYOUT.centerY, 0), 0.9);
-          sound.playBell();
-          show.start({ yearSample });
-        });
-      } else {
-        show.start({ yearSample });
-      }
+      // 湖面涟漪 + 钟声 → 开场礼炮 → 「2027」文字烟花 → 压轴礼花 → 愿望定格
+      ripples.spawn(new THREE.Vector3(0, 0.6, 0), 1.2);
+      ripples.spawn(new THREE.Vector3(0, 1.4, 0), 0.9);
+      sound.playBell();
+      show.start({ yearSample });
     };
 
-    if (sculpture.year !== year) {
-      showState = 'counting';
-      toolbar.setShowState('counting');
-      countdown.start(
-        3,
-        () => {
-          if (showState !== 'counting') return;
-          begin();
-        },
-        () => sound.playTick()
-      );
-    } else {
-      begin();
-    }
+    showState = 'counting';
+    toolbar.setShowState('counting');
+    countdown.start(
+      3,
+      () => {
+        if (showState !== 'counting') return;
+        begin();
+      },
+      () => sound.playTick()
+    );
   };
 
   // ---------- 声音与音乐 ----------
@@ -532,29 +459,60 @@ function start() {
 
   const wishPanel = new WishPanel({
     initial: wish,
-    onSave: (next, meta) => saveAndApplyWish(next, { blossom: true, lantern: !meta?.reset }),
+    onSave: (next) => saveAndApplyWish(next, { blossom: true }),
   });
 
-  // ---------- 愿望天灯面板（许愿墙） ----------
-  lanternPanel = new LanternPanel({
-    list: lanternList,
-    onReleaseCurrent: () => recordLantern(wish),
-    onRerelease: (item) => {
-      wishLanterns.release({ message: item.message, from: item.from });
+  // ---------- 轻提示与祝福弹字（不虚化背景、不阻挡操作） ----------
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  const showToast = (text, ms = 2600) => {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add('hidden'), ms);
+  };
+
+  const blessingEl = document.getElementById('blessing-pop');
+  let blessingTimer = 0;
+  const showBlessing = (fortune) => {
+    if (!blessingEl || !fortune) return;
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+    setText('blessing-tag', FORTUNE_TAGS[fortune.tag] || '');
+    setText('blessing-level', fortune.level || '');
+    setText('blessing-title', fortune.title || '');
+    setText('blessing-poem', fortune.poem || '');
+    setText('blessing-text', fortune.blessing || '');
+    blessingEl.classList.add('hidden');
+    blessingEl.classList.remove('show');
+    void blessingEl.offsetWidth; // 重置动画
+    blessingEl.classList.remove('hidden');
+    blessingEl.classList.add('show');
+    clearTimeout(blessingTimer);
+    blessingTimer = setTimeout(() => {
+      blessingEl.classList.add('hidden');
+      blessingEl.classList.remove('show');
+    }, 4400);
+  };
+
+  // ---------- 愿望天灯：点击即放飞（灯下布幡随机祝福语，升空后消失） ----------
+  const releaseLantern = () => {
+    const text = wishLanterns.release();
+    if (text) {
+      sound.unlock();
       sound.playLantern();
-    },
-    onRemove: (id) => {
-      lanternList = removeLantern(lanternList, id);
-      saveLanterns(lanternList);
-      lanternPanel?.setList(lanternList);
-    },
-  });
+    }
+    return text;
+  };
 
-  // ---------- 烟花盲盒与图鉴 ----------
+  // ---------- 烟花盲盒与图鉴：点击即开盒，烟花在屏幕左侧绽放 ----------
   let boxOwned = loadOwned();
-  let boxPanel = null;
   const launchBoxItem = (item) => {
-    const point = { x: (Math.random() - 0.5) * 4, y: 9.2 + Math.random() * 1.4, z: -1.5 };
+    // 偏左天空点：lateral < 0 表示屏幕左侧
+    const point = skyPointAt(-(0.42 + Math.random() * 0.1), 0.14 + Math.random() * 0.12);
     fireworks.launchAt(point, item.style);
     sound.playBox(item.rarity);
   };
@@ -562,8 +520,8 @@ function start() {
     const showcase = ['heart', 'rainbow', 'golden', 'grand', 'rainbow', 'golden'];
     showcase.forEach((style, i) => {
       setTimeout(() => {
-        const side = i % 2 ? 1 : -1;
-        fireworks.launchAt({ x: side * (1.5 + (i % 3) * 1.2), y: 8.6 + (i % 3) * 1.1, z: -1.5 }, style);
+        const point = skyPointAt(-(0.25 + (i % 3) * 0.12), 0.12 + (i % 3) * 0.08);
+        fireworks.launchAt(point, style);
       }, 500 + i * 520);
     });
   };
@@ -574,18 +532,18 @@ function start() {
       boxOwned = markOwned(boxOwned, item.id);
       saveOwned(boxOwned);
     }
-    boxPanel?.setOwned(boxOwned);
     launchBoxItem(item);
-    const complete = boxProgress(boxOwned).complete;
-    if (isNew && complete) triggerBoxFinale();
-    return { item, isNew, owned: boxOwned, complete };
+    const progress = boxProgress(boxOwned);
+    const rarityName = RARITY[item.rarity]?.name || '';
+    showToast(
+      `${rarityName}款 · ${item.name}${isNew ? ' · 新收录' : ' · 已拥有'} · 图鉴 ${progress.owned}/${progress.total}`
+    );
+    if (isNew && progress.complete) triggerBoxFinale();
+    return { item, isNew, owned: boxOwned, complete: progress.complete };
   };
-  boxPanel = new BoxPanel({ owned: boxOwned, onDraw: drawBox });
 
-  // ---------- 新年签与关键词烟花 ----------
-  const lastFortuneRecord = loadLastFortune();
-  let lastFortune = FORTUNES.find((f) => f.id === lastFortuneRecord?.id) || null;
-  let fortunePanel = null;
+  // ---------- 新年签：点击即随机弹出祝福并放签文烟花 ----------
+  let lastFortune = null;
   const launchFortuneFirework = (fortune) => {
     try {
       const sample = rasterizeWishSample(fortune.phrase, '');
@@ -595,15 +553,13 @@ function start() {
     }
     sound.playFortune();
   };
-  const runFortuneDraw = (keyword = '') => {
-    const cleaned = sanitizeKeyword(keyword);
-    const fortune = drawFortune({ keyword: cleaned, excludeId: lastFortune?.id ?? null });
+  const runFortuneDraw = () => {
+    const fortune = drawRandomFortune({ excludeId: lastFortune?.id ?? null });
     lastFortune = fortune;
-    saveLastFortune({ id: fortune.id, keyword: cleaned, at: Date.now() });
     launchFortuneFirework(fortune);
+    showBlessing(fortune);
     return fortune;
   };
-  fortunePanel = new FortunePanel({ last: lastFortune, onDraw: runFortuneDraw });
 
   // ---------- 白天 / 黑夜（背景亮度） ----------
   const DAY_KEY = 'newyear-daylight';
@@ -626,27 +582,14 @@ function start() {
   };
   background.setDaylight(daylight);
 
-  // 四个弹窗互斥：打开一个前先关闭其余弹窗，避免层叠遮挡与快捷键误触
-  const closePanels = (except = null) => {
-    if (except !== wishPanel) wishPanel.close();
-    if (except !== lanternPanel) lanternPanel.close();
-    if (except !== boxPanel) boxPanel.close();
-    if (except !== fortunePanel) fortunePanel.close();
-  };
-  const togglePanel = (panel) => {
-    closePanels(panel);
-    panel.toggle();
-  };
-
   const toolbar = new Toolbar({
     initialTheme: themeCurrent.id,
-    onMode: setMode,
     onTheme: setTheme,
     onCross: handleCrossYear,
-    onWish: () => togglePanel(wishPanel),
-    onLantern: () => togglePanel(lanternPanel),
-    onBox: () => togglePanel(boxPanel),
-    onFortune: () => togglePanel(fortunePanel),
+    onWish: () => wishPanel.toggle(),
+    onLantern: releaseLantern,
+    onBox: drawBox,
+    onFortune: runFortuneDraw,
     onMusic: handleMusic,
     onDaylight: handleDaylight,
     onRotate: (on) => {
@@ -660,12 +603,11 @@ function start() {
     if (e.key === 'Escape' && wishPanel.isOpen) return;
   });
 
-  // ---------- 开场动画：星尘汇聚成 2026 + 镜头推近 + 湖面涟漪 ----------
+  // ---------- 开场动画：镜头推近 + 湖面涟漪 ----------
   const intro = (() => {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const DURATION = 3.2;
-    const CONVERGE_START = 0.35;
-    const CONVERGE_END = 2.35;
+    const RIPPLE_END = 2.35;
     let time = 0;
     let done = false;
     let autoRotateBefore = true;
@@ -678,9 +620,6 @@ function start() {
     const finish = () => {
       if (done) return;
       done = true;
-      sculpture.morph = 0;
-      sculpture.morphTarget = mode === 'scatter' ? 1 : 0;
-      sculpture.uniforms.uMorph.value = sculpture.morph;
       controls.targetYaw = 0;
       controls.targetPitch = 0.12;
       controls.targetDistance = controls.baseDistance;
@@ -696,9 +635,6 @@ function start() {
       controls.autoRotate = false;
       toolbar.setRotate(false);
       document.body.classList.add('intro');
-      sculpture.morph = 1;
-      sculpture.morphTarget = 1;
-      sculpture.uniforms.uMorph.value = 1;
       controls.yaw = controls.targetYaw = -0.55;
       controls.pitch = controls.targetPitch = 0.34;
       controls.distance = controls.targetDistance = controls.baseDistance * 1.55;
@@ -714,16 +650,11 @@ function start() {
           controls.targetPitch = 0.12 + 0.22 * (1 - camK);
           controls.targetDistance = controls.baseDistance * (1 + 0.55 * (1 - camK));
 
-          const p = easeInOut(clamp01((time - CONVERGE_START) / (CONVERGE_END - CONVERGE_START)));
-          sculpture.morph = 1 - p;
-          sculpture.morphTarget = sculpture.morph;
-          sculpture.uniforms.uMorph.value = sculpture.morph;
-
-          if (!rippleA && time >= CONVERGE_END) {
+          if (!rippleA && time >= RIPPLE_END) {
             rippleA = true;
             ripples.spawn(new THREE.Vector3(0, 0.7, 0), 1);
           }
-          if (!rippleB && time >= CONVERGE_END + 0.3) {
+          if (!rippleB && time >= RIPPLE_END + 0.3) {
             rippleB = true;
             ripples.spawn(new THREE.Vector3(0, 0.5, 0), 0.8);
           }
@@ -743,7 +674,6 @@ function start() {
 
   // ---------- 尺寸与可见性 ----------
   const syncSizes = () => {
-    sculpture.setPixelRatio(engine.pixelRatio);
     snow.setPixelRatio(engine.pixelRatio);
     dust.setPixelRatio(engine.pixelRatio);
     bokeh.setPixelRatio(engine.pixelRatio);
@@ -771,7 +701,6 @@ function start() {
     engine,
     background,
     reflection,
-    sculpture,
     skyWish,
     mountains,
     smoke,
@@ -788,19 +717,16 @@ function start() {
     countdown,
     countdownClock,
     wishPanel,
-    lanternPanel,
-    lanternList: () => lanternList,
     wishLanterns,
-    boxPanel,
+    releaseLantern,
     box: { owned: () => boxOwned, draw: drawBox },
-    fortunePanel,
     fortune: { draw: runFortuneDraw, last: () => lastFortune },
     charge,
     intro,
     handleCrossYear,
     launchWishFirework,
     pickTarget,
-    prevYear,
+    skyPointAt,
     year,
     qualityId,
   };

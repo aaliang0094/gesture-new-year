@@ -293,3 +293,19 @@ export function drawFortune(options = {}) {
   const index = Math.min(list.length - 1, Math.floor(v * list.length));
   return list[index];
 }
+
+/**
+ * 随机抽一条祝福签（不按关键词分池，全部签等概率），避免与 excludeId 连续重复
+ * @param {{ excludeId?: string | null, rng?: () => number, pool?: object[] }} [options]
+ * @returns {object} 一条签
+ */
+export function drawRandomFortune(options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const { excludeId = null, rng = Math.random, pool = FORTUNES } = opts;
+  const all = Array.isArray(pool) && pool.length > 0 ? pool : FORTUNES;
+  const others = excludeId == null ? all : all.filter((f) => f && f.id !== excludeId);
+  const list = others.length > 0 ? others : all;
+  const raw = typeof rng === 'function' ? Number(rng()) : Math.random();
+  const v = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 1 - Number.EPSILON) : 0;
+  return list[Math.min(list.length - 1, Math.floor(v * list.length))];
+}

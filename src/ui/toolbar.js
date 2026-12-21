@@ -4,11 +4,10 @@ import { THEMES, THEME_ORDER } from '../config/themes.js';
  * 工具栏、主题色块与键盘快捷键
  */
 export class Toolbar {
-  constructor({ onTheme, onCross, onWish, onMode, onMusic, onDaylight, onRotate, onLantern, onBox, onFortune, initialTheme }) {
+  constructor({ onTheme, onCross, onWish, onMusic, onDaylight, onRotate, onLantern, onBox, onFortune, initialTheme }) {
     this.onTheme = onTheme;
     this.onCross = onCross;
     this.onWish = onWish;
-    this.onMode = onMode;
     this.onMusic = onMusic;
     this.onDaylight = onDaylight;
     this.onRotate = onRotate;
@@ -18,7 +17,6 @@ export class Toolbar {
     this.musicOn = false;
     this.daylight = false;
     this.rotating = true;
-    this.mode = 'year';
     this.uiHidden = false;
 
     this.btnCross = document.getElementById('btn-cross');
@@ -26,7 +24,6 @@ export class Toolbar {
     this.btnLantern = document.getElementById('btn-lantern');
     this.btnBox = document.getElementById('btn-box');
     this.btnFortune = document.getElementById('btn-fortune');
-    this.btnMode = document.getElementById('btn-mode');
     this.btnMusic = document.getElementById('btn-music');
     this.btnDay = document.getElementById('btn-day');
     this.btnRotate = document.getElementById('btn-rotate');
@@ -35,7 +32,6 @@ export class Toolbar {
     this.themeGroup = document.getElementById('theme-group');
 
     this._buildThemes(initialTheme);
-    this.btnMode.setAttribute('aria-pressed', 'false');
     this._bind();
   }
 
@@ -63,9 +59,6 @@ export class Toolbar {
     this.btnLantern?.addEventListener('click', () => this.onLantern?.());
     this.btnBox?.addEventListener('click', () => this.onBox?.());
     this.btnFortune?.addEventListener('click', () => this.onFortune?.());
-    this.btnMode.addEventListener('click', () => {
-      this.onMode(this.mode === 'year' ? 'scatter' : 'year');
-    });
     this.btnMusic.addEventListener('click', () => this.onMusic?.());
     this.btnDay.addEventListener('click', () => this.onDaylight?.());
     this.btnRotate.addEventListener('click', () => this.setRotate(!this.rotating));
@@ -79,9 +72,7 @@ export class Toolbar {
       const k = e.key.toLowerCase();
       // 弹窗打开时只允许 Esc 关闭，避免在面板背后触发跨年 / 主题等全局快捷键
       if (k !== 'escape' && document.querySelector('.wish-modal:not(.hidden)')) return;
-      if (k === 'x' || k === 't') {
-        this.onMode(this.mode === 'year' ? 'scatter' : 'year');
-      } else if (k === 'h') {
+      if (k === 'h') {
         this.setUIHidden(!this.uiHidden);
       } else if (k === 'm') {
         this.onMusic?.();
@@ -105,12 +96,6 @@ export class Toolbar {
       }
     };
     document.addEventListener('keydown', this._onKey);
-  }
-
-  setMode(mode) {
-    this.mode = mode;
-    this.btnMode.textContent = mode === 'year' ? '散开' : '聚拢';
-    this.btnMode.setAttribute('aria-pressed', String(mode === 'scatter'));
   }
 
   /** 跨年按钮状态：idle / counting / playing */

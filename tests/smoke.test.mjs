@@ -15,7 +15,20 @@ test('index.html 包含入口挂载点与主要控件', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="scene"/);
   assert.match(html, /src="\/src\/main\.js"/);
-  for (const id of ['btn-cross', 'btn-wish', 'btn-mode', 'btn-music', 'btn-day', 'btn-rotate', 'wish-modal', 'countdown']) {
+  for (const id of [
+    'btn-cross',
+    'btn-wish',
+    'btn-lantern',
+    'btn-box',
+    'btn-fortune',
+    'btn-music',
+    'btn-day',
+    'btn-rotate',
+    'wish-modal',
+    'countdown',
+    'blessing-pop',
+    'toast',
+  ]) {
     assert.match(html, new RegExp(`id="${id}"`), `缺少 #${id}`);
   }
 });
@@ -29,16 +42,18 @@ test('烟花片元着色器保留圆形光带形状且粒子材质双面渲染',
   assert.match(src, /if \(d > 1\.0\) discard;/);
 });
 
-test('年份雕塑始终面向相机，且不再显示湖面粒子文字', async () => {
-  const sculpture = await readFile(new URL('../src/scene/sculpture.js', import.meta.url), 'utf8');
-  // 回归：公告板变换放在相机坐标系，旋转视角后年份仍可读
-  assert.match(sculpture, /uniform float uCenterY;/);
-  assert.match(sculpture, /viewMatrix \* vec4\(center, 1\.0\) \+ vec4\(q\.x, q\.y, q\.z, 0\.0\)/);
-
+test('中央年份雕塑已移除，且不再显示湖面粒子文字', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /TextParticles/);
-  // 回归：每次点击跨年都先回到旧年份，保证 2026 → 2027
-  assert.match(main, /sculpture\.snapTo\(prevYear, layoutPrev\)/);
+  // 中央 2026 / 2027 粒子雕塑不再创建，避免遮挡画面；点击统一朝天空发射
+  assert.doesNotMatch(main, /new Sculpture\(/);
+  assert.doesNotMatch(main, /YEAR_LAYOUT|SCULPTURE_BOUNDS/);
+  assert.match(main, /sculptureFrame: null/);
+
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /id="btn-mode"/);
+  const toolbar = await readFile(new URL('../src/ui/toolbar.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(toolbar, /btnMode|setMode|onMode/);
 });
 
 test('照片全景背景 + 绕湖面中心自动旋转回归', async () => {
@@ -91,18 +106,12 @@ test('烟花湖面倒影回归', async () => {
 
 test('第一梯队互动玩法集成回归', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  for (const id of [
-    'btn-lantern',
-    'btn-box',
-    'btn-fortune',
-    'lantern-modal',
-    'lantern-list',
-    'box-modal',
-    'box-grid',
-    'fortune-modal',
-    'fortune-keyword',
-  ]) {
+  for (const id of ['btn-lantern', 'btn-box', 'btn-fortune', 'blessing-pop', 'toast']) {
     assert.match(html, new RegExp(`id="${id}"`), `缺少 #${id}`);
+  }
+  // 天灯 / 盲盒 / 抽签均为点击即触发，不再弹出需要二次点击的方框
+  for (const id of ['lantern-modal', 'box-modal', 'fortune-modal']) {
+    assert.doesNotMatch(html, new RegExp(`id="${id}"`), `不应再存在 #${id}`);
   }
 
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -110,9 +119,14 @@ test('第一梯队互动玩法集成回归', async () => {
   assert.match(main, /launchAt\(point, chargedStyle\(power\), \{ scale: chargeScale\(power\) \}\)/);
   assert.match(main, /canClick: \(\) => !charge\.blocksClick/);
   assert.match(main, /new WishLanterns\(/);
-  assert.match(main, /new LanternPanel\(/);
-  assert.match(main, /new BoxPanel\(/);
-  assert.match(main, /new FortunePanel\(/);
+  assert.match(main, /wishLanterns\.release\(\)/);
+  // 盲盒烟花落在屏幕左侧 + 不弹虚化弹窗，结果走轻提示
+  assert.match(main, /skyPointAt\(-\(0\.42/);
+  assert.match(main, /showToast\(/);
+  // 抽签直接随机弹出祝福，不需要二次点击
+  assert.match(main, /drawRandomFortune\(/);
+  assert.match(main, /showBlessing\(/);
+  assert.doesNotMatch(main, /new (LanternPanel|BoxPanel|FortunePanel)\(/);
   // 长按蓄力不触发普通点击
   const controls = await readFile(new URL('../src/interaction/pointerControls.js', import.meta.url), 'utf8');
   assert.match(controls, /canClick/);
@@ -124,9 +138,13 @@ test('第一梯队互动玩法集成回归', async () => {
   assert.match(fw, /_burstGolden\(x, y, z\)/);
   assert.match(fw, /launchAt\(target, style = null, \{ scale = 1 \} = \{\}\)/);
 
-  // 天灯挂 layer 1 参与湖面倒影
+  // 天灯挂 layer 1 参与湖面倒影，灯下布幡绘制祝福文字并随飘动着色器摆动
   const lanterns = await readFile(new URL('../src/scene/wishLanterns.js', import.meta.url), 'utf8');
   assert.match(lanterns, /layers\.enable\(1\)/);
+  assert.match(lanterns, /pickLanternBlessing/);
+  assert.match(lanterns, /fillText\(/);
+  assert.match(lanterns, /PlaneGeometry\(/);
+  assert.match(lanterns, /ShaderMaterial/);
 
   const toolbar = await readFile(new URL('../src/ui/toolbar.js', import.meta.url), 'utf8');
   assert.match(toolbar, /onLantern/);

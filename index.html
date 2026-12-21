@@ -46,62 +46,14 @@
       </div>
     </div>
 
-    <div id="lantern-modal" class="wish-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lantern-title">
-      <div class="wish-panel">
-        <header class="wish-panel-head">
-          <h2 id="lantern-title">愿望天灯</h2>
-          <button id="lantern-close" class="wish-close" type="button" aria-label="关闭愿望天灯">×</button>
-        </header>
-        <p class="panel-tip">每一盏天灯都会带着你的愿望从湖面升起</p>
-        <ul id="lantern-list" class="lantern-list"></ul>
-        <p id="lantern-empty" class="panel-empty">还没有放飞过天灯，点下方按钮放一盏吧</p>
-        <footer class="wish-panel-foot">
-          <button id="lantern-release" class="tool-btn primary" type="button">放飞当前愿望</button>
-        </footer>
+    <div id="blessing-pop" class="blessing-pop hidden" aria-live="polite">
+      <div class="blessing-pop-head">
+        <span id="blessing-tag" class="blessing-tag"></span>
+        <span id="blessing-level" class="blessing-level"></span>
       </div>
-    </div>
-
-    <div id="box-modal" class="wish-modal hidden" role="dialog" aria-modal="true" aria-labelledby="box-title">
-      <div class="wish-panel box-panel">
-        <header class="wish-panel-head">
-          <h2 id="box-title">烟花盲盒</h2>
-          <button id="box-close" class="wish-close" type="button" aria-label="关闭烟花盲盒">×</button>
-        </header>
-        <p class="panel-tip">每盒随机一款烟花，集齐 12 款触发隐藏彩蛋</p>
-        <div id="box-result" class="box-result" aria-live="polite">
-          <span id="box-result-rarity" class="box-rarity"></span>
-          <strong id="box-result-name">点击下方按钮开启盲盒</strong>
-          <p id="box-result-desc">收集进度会保存在本机</p>
-        </div>
-        <p id="box-progress" class="box-progress">已收集 0 / 12</p>
-        <div id="box-grid" class="box-grid" aria-label="烟花图鉴"></div>
-        <footer class="wish-panel-foot">
-          <button id="box-draw" class="tool-btn primary" type="button">开盲盒</button>
-        </footer>
-      </div>
-    </div>
-
-    <div id="fortune-modal" class="wish-modal hidden" role="dialog" aria-modal="true" aria-labelledby="fortune-title">
-      <div class="wish-panel fortune-panel">
-        <header class="wish-panel-head">
-          <h2 id="fortune-title">新年签</h2>
-          <button id="fortune-close" class="wish-close" type="button" aria-label="关闭新年签">×</button>
-        </header>
-        <p class="panel-tip">写下心愿关键词（如 暴富 / 上岸 / 脱单 / 平安），抽一支专属签与烟花</p>
-        <input id="fortune-keyword" class="fortune-keyword" type="text" maxlength="12" placeholder="输入关键词，留空随机抽签" autocomplete="off" />
-        <div id="fortune-result" class="fortune-result hidden" aria-live="polite">
-          <div class="fortune-result-head">
-            <span id="fortune-tag" class="fortune-tag"></span>
-            <span id="fortune-level" class="fortune-level"></span>
-          </div>
-          <h3 id="fortune-result-title" class="fortune-title-text"></h3>
-          <p id="fortune-poem" class="fortune-poem"></p>
-          <p id="fortune-blessing" class="fortune-blessing"></p>
-        </div>
-        <footer class="wish-panel-foot">
-          <button id="fortune-draw" class="tool-btn primary" type="button">抽新年签</button>
-        </footer>
-      </div>
+      <p id="blessing-title" class="blessing-title"></p>
+      <p id="blessing-poem" class="blessing-poem"></p>
+      <p id="blessing-text" class="blessing-text"></p>
     </div>
 
     <div id="toast" class="toast hidden" role="status"></div>
@@ -117,14 +69,13 @@
       <div class="hint" aria-hidden="true">拖拽旋转 · 双击复位 · 长按蓄力烟花</div>
 
       <div class="toolbar" role="toolbar" aria-label="场景控制">
-        <button id="btn-cross" class="tool-btn primary" type="button" title="倒数 3-2-1，2026 变成 2027，烟花与愿望定格夜空 (C)">
+        <button id="btn-cross" class="tool-btn primary" type="button" title="倒数 3-2-1，开场烟花与愿望定格夜空 (C)">
           跨年
         </button>
         <button id="btn-wish" class="tool-btn" type="button" title="编辑新年愿望 (B)">愿望</button>
-        <button id="btn-lantern" class="tool-btn" type="button" title="愿望天灯与许愿墙 (L)">天灯</button>
-        <button id="btn-box" class="tool-btn" type="button" title="烟花盲盒与图鉴收集 (K)">盲盒</button>
-        <button id="btn-fortune" class="tool-btn" type="button" title="新年签与关键词烟花 (J)">抽签</button>
-        <button id="btn-mode" class="tool-btn" type="button" title="年份粒子聚拢 / 散开成星云 (X)">散开</button>
+        <button id="btn-lantern" class="tool-btn" type="button" title="放飞写有祝福语的天灯 (L)">天灯</button>
+        <button id="btn-box" class="tool-btn" type="button" title="开盲盒，烟花在屏幕左侧绽放 (K)">盲盒</button>
+        <button id="btn-fortune" class="tool-btn" type="button" title="随机抽一支新年祝福签 (J)">抽签</button>
         <button id="btn-music" class="tool-btn" type="button" title="播放/停止背景音乐 (M)" aria-pressed="false">音乐</button>
         <button id="btn-day" class="tool-btn" type="button" title="切换白天 / 黑夜 (D)" aria-pressed="false">黑夜</button>
         <div class="divider" aria-hidden="true"></div>

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { RARITY, FIREWORK_BOX, pickBoxItem, sanitizeOwned, boxProgress } from '../src/config/fireworkBox.js';
 import { COLLECTION_KEY, loadOwned, saveOwned, markOwned } from '../src/storage/collection.js';
 
@@ -138,11 +137,4 @@ test('markOwned 追加新 id、不修改入参、无效或重复不增长', () =
   // 入参含脏数据时先清洗再追加
   assert.deepEqual(markOwned(['unknown', 'ring', 'ring'], 'palm'), ['ring', 'palm']);
   assert.deepEqual(markOwned(null, 'ring'), ['ring']);
-});
-
-test('静态回归：boxPanel.js 依赖约定的弹窗元素 id', async () => {
-  const src = await readFile(new URL('../src/ui/boxPanel.js', import.meta.url), 'utf8');
-  for (const id of ['box-modal', 'box-grid', 'box-draw', 'box-progress', 'box-result']) {
-    assert.ok(src.includes(id), `boxPanel.js 缺少 ${id}`);
-  }
 });

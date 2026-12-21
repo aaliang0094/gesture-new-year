@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   FORTUNE_TAGS,
   FORTUNE_KEYWORDS,
@@ -8,9 +7,8 @@ import {
   sanitizeKeyword,
   matchFortuneTag,
   drawFortune,
+  drawRandomFortune,
 } from '../src/config/fortune.js';
-import { FORTUNE_KEY, loadLastFortune, saveLastFortune } from '../src/storage/fortune.js';
-import { FortunePanel } from '../src/ui/fortunePanel.js';
 
 const LEVELS = new Set(['上上签', '上签', '吉签']);
 const PHRASE_RE = /^[\u4e00-\u9fa5]{4,8}$/;
@@ -150,104 +148,36 @@ test('drawFortune：非法参数不抛错', () => {
   assert.equal(drawFortune({ keyword: '暴富', rng: null }).tag, 'wealth');
 });
 
-function memoryStorage() {
-  const store = new Map();
-  return {
-    store,
-    getItem: (k) => store.get(k) ?? null,
-    setItem: (k, v) => store.set(k, String(v)),
+test('drawRandomFortune：全签库随机、排除上一条且边界稳健', () => {
+  // 确定性 rng 分布在全部签库（不局限于 general）
+  assert.equal(drawRandomFortune({ rng: () => 0 }).id, FORTUNES[0].id);
+  assert.equal(drawRandomFortune({ rng: () => 0.999 }).id, FORTUNES[FORTUNES.length - 1].id);
+  const tags = new Set();
+  let seed = 7;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
   };
-}
-
-test('loadLastFortune / saveLastFortune：往返、规范化与容错', () => {
-  const storage = memoryStorage();
-  assert.equal(loadLastFortune(storage), null);
-  assert.equal(loadLastFortune({}), null);
-  assert.equal(loadLastFortune(undefined), null);
-
-  const saved = saveLastFortune({ id: 'wealth-koi', keyword: '  暴富  ', at: 1700000000000 }, storage);
-  assert.deepEqual(saved, { id: 'wealth-koi', keyword: '暴富', at: 1700000000000 });
-  assert.deepEqual(loadLastFortune(storage), saved);
-  assert.ok(storage.store.get(FORTUNE_KEY).includes('wealth-koi'));
-
-  // keyword 清洗截断 12、at 非有限数回退当前时间
-  const long = saveLastFortune({ id: 'general-wish', keyword: 'a'.repeat(30), at: 'bad' }, storage);
-  assert.equal(long.keyword.length, 12);
-  assert.ok(Number.isFinite(long.at));
-  assert.ok(Math.abs(long.at - Date.now()) < 5000);
-  const nanAt = saveLastFortune({ id: 'x', keyword: '', at: NaN }, storage);
-  assert.ok(Number.isFinite(nanAt.at));
-
-  // 空记录 / 非法记录返回 null 且不覆盖已有记录
-  for (const bad of [null, undefined, {}, { id: '' }, { id: '   ' }, { id: 123 }, 'str', 42]) {
-    assert.equal(saveLastFortune(bad, storage), null);
+  let last = null;
+  for (let i = 0; i < 120; i++) {
+    const next = drawRandomFortune({ excludeId: last?.id ?? null, rng });
+    assert.ok(FORTUNES.includes(next));
+    if (last) assert.notEqual(next.id, last.id, '不应连续抽到同一签');
+    tags.add(next.tag);
+    last = next;
   }
-  assert.equal(loadLastFortune(storage).id, 'x');
+  assert.ok(tags.size >= 4, `随机抽签应覆盖多个签类，实际 ${[...tags].join(',')}`);
 
-  // 损坏 JSON / 非对象 / 非字符串 id / 非法 at
-  storage.setItem(FORTUNE_KEY, '{broken json');
-  assert.equal(loadLastFortune(storage), null);
-  storage.setItem(FORTUNE_KEY, '"just a string"');
-  assert.equal(loadLastFortune(storage), null);
-  storage.setItem(FORTUNE_KEY, JSON.stringify({ id: '', keyword: '暴富', at: 1 }));
-  assert.equal(loadLastFortune(storage), null);
-  storage.setItem(FORTUNE_KEY, JSON.stringify({ id: '  idle  ', keyword: 'Offer', at: 'oops' }));
-  const loaded = loadLastFortune(storage);
-  assert.equal(loaded.id, 'idle');
-  assert.equal(loaded.keyword, 'offer');
-  assert.ok(Number.isFinite(loaded.at));
-
-  // 存储抛错时不崩溃
-  const broken = {
-    getItem() {
-      throw new Error('denied');
-    },
-    setItem() {
-      throw new Error('denied');
-    },
-  };
-  assert.equal(loadLastFortune(broken), null);
-  const fallback = saveLastFortune({ id: 'career-fly', keyword: '升职', at: 5 }, broken);
-  assert.deepEqual(fallback, { id: 'career-fly', keyword: '升职', at: 5 });
-});
-
-test('FortunePanel 在无 DOM 环境可安全构造与调用', () => {
-  const panel = new FortunePanel({
-    last: FORTUNES[0],
-    onDraw: () => FORTUNES[1],
-  });
-  assert.equal(panel.isOpen, false);
-  panel.open();
-  panel.toggle();
-  panel.close();
-  panel.setResult({ ...FORTUNES[0], title: '测试签' });
-  panel.setResult(null);
-  panel.setResult({});
-  panel.dispose();
-
-  const empty = new FortunePanel();
-  empty.open();
-  empty.setResult(FORTUNES[0]);
-  empty.dispose();
-});
-
-test('静态回归：fortunePanel.js 使用契约约定的 id', () => {
-  const src = readFileSync(new URL('../src/ui/fortunePanel.js', import.meta.url), 'utf8');
-  for (const id of [
-    'fortune-modal',
-    'fortune-close',
-    'fortune-keyword',
-    'fortune-result',
-    'fortune-tag',
-    'fortune-level',
-    'fortune-result-title',
-    'fortune-poem',
-    'fortune-blessing',
-    'fortune-draw',
-  ]) {
-    assert.ok(src.includes(id), `fortunePanel.js 缺少 ${id}`);
+  // 排除上一条：rng=0 跳过第一条
+  assert.equal(drawRandomFortune({ excludeId: FORTUNES[0].id, rng: () => 0 }).id, FORTUNES[1].id);
+  // 单签签池即使被排除也返回它
+  const only = { id: 'only', tag: 'general', title: '独一份签' };
+  assert.equal(drawRandomFortune({ excludeId: 'only', pool: [only], rng: () => 0 }), only);
+  // 非法输入不抛错
+  for (const rng of [() => 1, () => 5, () => -1, () => NaN, () => 'x', null, undefined]) {
+    assert.ok(FORTUNES.includes(drawRandomFortune({ rng })));
   }
-  assert.ok(src.includes('再抽一签'), '缺少按钮文案切换');
-  assert.ok(src.includes('Escape'), '缺少 Escape 关闭');
-  assert.ok(src.includes('setAttribute') && src.includes('data-tag'), '缺少 data-tag 设置');
+  assert.ok(FORTUNES.includes(drawRandomFortune()));
+  assert.ok(FORTUNES.includes(drawRandomFortune(null)));
+  assert.ok(FORTUNES.includes(drawRandomFortune({ pool: [], rng: () => 0.5 })));
 });
