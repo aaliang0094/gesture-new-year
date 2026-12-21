@@ -39,7 +39,7 @@ const fragmentShader = /* glsl */ `
  * 相机小幅转动时做一点反向偏移形成 2.5D 视差。
  */
 export class PhotoBackground {
-  constructor(scene, url, { exposure = 1, saturation = 1 } = {}) {
+  constructor(scene, url, { exposure = 0.6, saturation = 0.95 } = {}) {
     this.uniforms = {
       uMap: { value: null },
       uImageAspect: { value: 16 / 9 },
