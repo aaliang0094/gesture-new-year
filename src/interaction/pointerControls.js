@@ -65,8 +65,8 @@ export class PointerControls {
       }
 
       if (this.pointers.size === 1) {
-        this.targetYaw -= dx * 0.0055;
-        this.targetPitch = clamp(this.targetPitch + dy * 0.0042, this.minPitch, this.maxPitch);
+        this.targetYaw -= dx * 0.0022;
+        this.targetPitch = clamp(this.targetPitch + dy * 0.0016, this.minPitch, this.maxPitch);
       } else if (this.pointers.size === 2) {
         const d = this._pinchDistance();
         if (this.lastPinch > 0) {
