@@ -107,7 +107,7 @@ const fragmentShader = /* glsl */ `
  * 极光区域带流动扭曲、漂移光柱与闪烁星点。
  */
 export class PhotoBackground {
-  constructor(scene, url, { exposure = 0.25, dayExposure = 0.45, saturation = 0.95 } = {}) {
+  constructor(scene, url, { exposure = 0.15, dayExposure = 0.45, saturation = 0.95 } = {}) {
     this.nightExposure = exposure;
     this.dayExposure = dayExposure;
     this.daylight = false;
